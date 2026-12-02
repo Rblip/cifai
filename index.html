@@ -88,15 +88,14 @@
 
     /* Preserve reading order when the two project columns stack on a phone. */
     .introduction {
-      display: grid; grid-template-columns: 1.18fr 1fr; align-items: start;
-      gap: clamp(3rem, 8vw, 8rem); padding-block: clamp(4rem, 9vw, 8rem);
+      display: grid; grid-template-columns: minmax(0, 1fr);
+      gap: clamp(1.25rem, 2.4vw, 2rem); padding-block: clamp(4rem, 9vw, 8rem);
       border-bottom: 1px solid var(--rule);
     }
-    .lead { display: block; font-size: clamp(1.65rem, 2.65vw, 2.6rem); font-weight: 500; line-height: 1.16; letter-spacing: -.045em; margin-bottom: 1.4rem; color: var(--heading); }
+    .lead { display: block; font-size: clamp(1.65rem, 2.65vw, 2.6rem); font-weight: 500; line-height: 1.16; letter-spacing: -.045em; color: var(--heading); }
     .reading { color: var(--text); font-size: clamp(1.0625rem, 1.35vw, 1.25rem); line-height: 1.57; }
     .reading a { text-decoration-color: #9c9c9c; text-underline-offset: .15em; }
     .reading a:hover { color: var(--heading); text-decoration-color: var(--heading); }
-    .transition { max-width: 34rem; }
     .projects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: clamp(3.5rem, 6vw, 6rem); }
     .project { padding-right: clamp(2.5rem, 5vw, 5rem); }
     .project + .project { border-left: 1px solid var(--rule); padding: 0 0 0 clamp(2.5rem, 5vw, 5rem); }
@@ -115,9 +114,7 @@
       .initials { font-size: clamp(6.6rem, 22.5vw, 10.4rem); }
       .fullname { font-size: clamp(2.25rem, 7.6vw, 3.65rem); }
       .sculpture { width: min(85%, 24rem); max-height: 37svh; justify-self: end; }
-      .introduction, .projects, .method-grid { grid-template-columns: 1fr; }
-      .introduction { gap: 1.75rem; }
-      .transition { max-width: unset; }
+      .projects, .method-grid { grid-template-columns: 1fr; }
       .projects { padding-block: 0; }
       .project, .project + .project { padding: 3.5rem 0; border-left: 0; }
       .project + .project { border-top: 1px solid var(--rule); }
@@ -157,11 +154,9 @@
 
     <div class="wrap">
       <section id="introduction" class="introduction" aria-label="CIFAI introduction">
-        <div>
-          <p class="lead">CIFAI brings together projects at Humboldt-Universität zu Berlin in which students and faculty assess financial questions of public interest.</p>
-          <p class="reading">CIFAI currently works on two projects, <a href="#sovmos">SovMoS</a> and <a href="#filaby">FiLaby</a>. Both make heavy use of AI, but if CIFAI sounds like sci-fi to you, think of the kind where the (suitably prepped) humans are still in charge. More on that <a href="#with-ai">at the end of the page</a>. First, the projects.</p>
-        </div>
-        <p class="reading transition">The analysis is civic in three ways: it deals with questions that matter beyond financial markets, it relies on publicly available information, and its results are published for anyone to read and challenge.</p>
+        <p class="lead">CIFAI brings together projects at Humboldt-Universität zu Berlin in which students and faculty assess financial questions of public interest.</p>
+        <p class="reading">The analysis is civic in three ways: it deals with questions that matter beyond financial markets, it relies on publicly available information, and its results are published for anyone to read and challenge.</p>
+        <p class="reading">CIFAI currently works on two projects, <a href="#sovmos">SovMoS</a> and <a href="#filaby">FiLaby</a>. Both make heavy use of AI, but if CIFAI sounds like sci-fi to you, think of the kind where the (suitably prepped) humans are still in charge. More on that <a href="#with-ai">at the end of the page</a>. First, the projects.</p>
       </section>
 
       <div class="projects">
