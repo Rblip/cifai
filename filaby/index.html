@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#110c19">
+  <meta name="description" content="Explore company and country assessments of intra-group loans, deposits and taxes.">
+  <title>FiLaby · Fiscal Labyrinths</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script>window.FILABY_PAGES = {"workbooks": [{"name": "FiLaby_fixture_ExampleSA_v3.xlsx", "url": "workbooks/FiLaby_fixture_ExampleSA_v3.xlsx", "group": "company"}, {"name": "FiLaby_fixture_EjemploEnvases_v2.xlsx", "url": "workbooks/FiLaby_fixture_EjemploEnvases_v2.xlsx", "group": "company"}, {"name": "FiLaby_fixture_EjemploLogistica_v2.xlsx", "url": "workbooks/FiLaby_fixture_EjemploLogistica_v2.xlsx", "group": "company"}, {"name": "FiLaby_committee_growth.xlsx", "url": "workbooks/FiLaby_committee_growth.xlsx", "group": "committee"}, {"name": "FiLaby_committee_lending.xlsx", "url": "workbooks/FiLaby_committee_lending.xlsx", "group": "committee"}, {"name": "FiLaby_committee_ownership.xlsx", "url": "workbooks/FiLaby_committee_ownership.xlsx", "group": "committee"}]};</script>
+  <script src="pages-client.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap mast-inner">
+      <a class="brand" href="#/" aria-label="FiLaby home">FiLaby<span>.</span></a>
+      <nav class="tabs" aria-label="Main navigation">
+        <a id="tab-reports" href="#/">Reports</a>
+        <a id="tab-checks" href="#/checks">Checks</a>
+      </nav>
+      <div class="dataset">
+        <label for="dataset">Workbooks</label>
+        <select id="dataset">
+          <option value="example" data-folder="spain-example">Spain examples</option>
+          <option value="custom">My workbooks</option>
+        </select>
+      </div>
+    </div>
+  </header>
+  <div id="status" class="wrap status" role="status" aria-live="polite"></div>
+  <main id="content" class="wrap" tabindex="-1">
+    <p class="loading">Opening FiLaby…</p>
+  </main>
+  <footer class="wrap footer">
+    <span><strong>CIFAI</strong> · Humboldt-Universität zu Berlin</span>
+  </footer>
+  <noscript><p class="wrap">Enable JavaScript to read the reports and check citations.</p></noscript>
+</body>
+</html>
