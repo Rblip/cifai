@@ -171,17 +171,13 @@ function exampleWorkbookDownload() {
   return a;
 }
 function sampleWorkbookDownloads() {
-  const groups = element("div","sample-workbooks");
-  for (const [group,title] of [["company","Company workbooks"],["committee","Committee workbooks"]]) {
-    const list = element("ul");
-    for (const sample of pages.workbooks.filter(s => s.group === group)) {
-      const a = link(sample.label || sample.name,pages.assetURL(sample.url),"text-link");
-      a.download = sample.name;
-      list.append(element("li","",a));
-    }
-    groups.append(element("div","",element("h3","",title),list));
+  const list = element("ul");
+  for (const sample of pages.workbooks) {
+    const a = link(sample.label || sample.name,pages.assetURL(sample.url),"text-link");
+    a.download = sample.name;
+    list.append(element("li","",a));
   }
-  return disclosure("Download the Spain example workbooks",groups);
+  return disclosure("Download the Spain example workbooks",element("div","sample-workbooks",list));
 }
 function generateButton(label = "Generate reports", className = "button primary") {
   const b = button(label, () => run("generate"), className);
@@ -243,7 +239,7 @@ function uploadForm(hasReport) {
   submit.type = "submit";
   submit.disabled = activeJob();
   const description = "Choose one .xlsx workbook per company. You can add files from different folders. Company workbooks can be used on their own when Shared inputs are complete. " +
-    "To reproduce a report set, include the same Growth, Lending and Ownership workbooks used for that set." +
+    "Add Growth, Lending or Ownership workbooks if your assessment uses committee submissions." +
     (hasReport ? " A successful run replaces the reports in My workbooks." : "");
   if (pages) form.append(element("p","prose","Your workbooks are processed in this browser tab. Download your reports before refreshing or closing it."));
   form.append(element("p","helper",description),fields,submit);
