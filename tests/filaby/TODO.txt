@@ -3,11 +3,6 @@
 # in the same commit. Never add a line to silence a test that used to pass.
 # Work through the groups in order; one group per commit.
 
-# 4. Amounts: estimates in millions with one decimal
-test_company_document.py::test_no_amount_in_millions_with_three_decimals[envases]
-test_company_document.py::test_no_amount_in_millions_with_three_decimals[logistica]
-test_company_document.py::test_in_short_tax_logistica_one_decimal
-
 # 5. Purpose paragraph and "Not found in ..." sentence (general rules, no company names)
 test_company_document.py::test_no_purpose_year_prefix_or_none_stated[example]
 test_company_document.py::test_no_purpose_year_prefix_or_none_stated[logistica]

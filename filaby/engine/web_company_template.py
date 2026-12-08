@@ -158,7 +158,7 @@ def company_web_document(c, document):
     ordered = lambda positions: sorted(positions, key=lambda p: (p["direction"] != "loan", labels[p["id"]]))
     loans = ordered([p for p in c["positions"] if p["direction"] == "loan"])
     deposits = ordered([p for p in c["positions"] if p["direction"] == "deposit"])
-    money = lambda x: f"{cur} {fmt(x, 3, .001, True)} million"
+    money = lambda x: f"{cur} {fmt(x, 1, .001, True)} million"
     per = lambda x: scenarios(lambda a, b: a / b, x, shares)
     def show(value, formatter, why, causes):
         return formatter(value) if bounds(value) is not None else e.unavailable(why, causes)
