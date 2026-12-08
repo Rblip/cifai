@@ -3,12 +3,6 @@
 # in the same commit. Never add a line to silence a test that used to pass.
 # Work through the groups in order; one group per commit.
 
-# 3. Section 1: rows as in the reference documents (total and "of which L1" only with more than one loan)
-test_company_document.py::test_section1_rows[example]
-test_company_document.py::test_section1_rows[envases]
-test_company_document.py::test_section1_rows[logistica]
-test_company_document.py::test_v062_single_loan_rows
-
 # 4. Amounts: estimates in millions with one decimal
 test_company_document.py::test_no_amount_in_millions_with_three_decimals[envases]
 test_company_document.py::test_no_amount_in_millions_with_three_decimals[logistica]

@@ -227,14 +227,15 @@ def company_document(c, statement=None):
              f"Reported. {millions(val('debt_external'))}. {source('debt_external')}")
     
     # D-153: Add total rows and "of which L1" rows
-    # Totals are over ALL positions, not just main
+    # Section 1 rows: total + of-which only with more than one position; single positions are listed individually
     all_loans = [p for p in c["positions"] if p["direction"] == "loan"]
     all_deposits = [p for p in c["positions"] if p["direction"] == "deposit"]
     loans = [p for p in main if p["direction"] == "loan"]
     deposits = [p for p in main if p["direction"] == "deposit"]
     
-    # Group loans total - always show the total over all positions
-    if all_loans:
+    # Group loans: single position vs multiple
+    if len(all_loans) > 1:
+        # Multiple loans: show totals and of-which, not individual positions
         total_loans_balance = total(p["balance"][year] for p in all_loans)
         total_loans_interest = total(p["interest"] for p in all_loans)
         total_loans_tax_home = total(p["tax_home"] for p in all_loans)
@@ -242,31 +243,36 @@ def company_document(c, statement=None):
         add_line("Group loans owed, end of 2025", per_share(total_loans_balance),
                  f"Reported. {millions(total_loans_balance)}.")
         
-        # "of which L1, the largest" - only show when there is more than one loan
-        if len(all_loans) > 1:
-            if loans:
-                largest_loan = max(loans, key=lambda p: bounds(p["balance"][year])[0] if bounds(p["balance"][year]) else 0)
-                add_line(f"of which {labels[largest_loan['id']]}, the largest", per_share(largest_loan["balance"][year]),
-                         f"Reported. {millions(largest_loan['balance'][year])}.")
+        if loans:
+            largest_loan = max(loans, key=lambda p: bounds(p["balance"][year])[0] if bounds(p["balance"][year]) else 0)
+            add_line(f"of which {labels[largest_loan['id']]}, the largest", per_share(largest_loan["balance"][year]),
+                     f"Reported. {millions(largest_loan['balance'][year])}.")
         
-        # Interest on group loans, a year (all loans)
         add_line("Interest on group loans, a year", per_share(total_loans_interest),
                  f"Reported. {millions(total_loans_interest)}.")
         
-        # Tax on group loans
         rate = c["tax_rate"]
         add_line("Corporate income tax reduced on interest paid (all loans)", per_share(total_loans_tax_home),
                  f"Estimated at {pct(rate)}. {millions(total_loans_tax_home, 1)}.")
     elif len(all_loans) == 1:
-        # Single loan
+        # Single loan: show individual position
         p = all_loans[0]
+        label = labels[p["id"]]
+        add_line(f"Group loans owed ({label}), end of 2025", per_share(p["balance"][year]),
+                 f"Reported. {millions(p['balance'][year])}.")
+        
         interest_basis = f"{p['interest_basis']}. {millions(p['interest'])}."
         if p.get("rate") is not None and p.get("average") is not None:
             interest_basis += f" {pct(p['rate'])} on an average balance of {millions(p['average'])} in {year}."
-        add_line("Interest on group loans, a year", per_share(p["interest"]), interest_basis)
+        add_line(f"Interest on {label}, a year", per_share(p["interest"]), interest_basis)
+        
+        rate = c["tax_rate"]
+        add_line(f"Corporate income tax reduced by deducting that interest, a year", per_share(p["tax_home"]),
+                 f"Estimated at {pct(rate)}. {millions(p['tax_home'], 1)}.")
     
-    # Group deposits total - always show the total over all positions
-    if all_deposits:
+    # Group deposits: single position vs multiple
+    if len(all_deposits) > 1:
+        # Multiple deposits: show totals and of-which, not individual positions
         total_deposits_balance = total(p["balance"][year] for p in all_deposits)
         total_deposits_interest = total(p["interest"] for p in all_deposits)
         total_deposits_tax_home = total(p["tax_home"] for p in all_deposits)
@@ -274,28 +280,32 @@ def company_document(c, statement=None):
         add_line("Group deposits held, end of 2025", per_share(total_deposits_balance),
                  f"Reported. {millions(total_deposits_balance)}.")
         
-        # "of which D1, the largest" - only show when there is more than one deposit
-        if len(all_deposits) > 1:
-            if deposits:
-                largest_deposit = max(deposits, key=lambda p: bounds(p["balance"][year])[0] if bounds(p["balance"][year]) else 0)
-                add_line(f"of which {labels[largest_deposit['id']]}, the largest", per_share(largest_deposit["balance"][year]),
-                         f"Reported. {millions(largest_deposit['balance'][year])}.")
+        if deposits:
+            largest_deposit = max(deposits, key=lambda p: bounds(p["balance"][year])[0] if bounds(p["balance"][year]) else 0)
+            add_line(f"of which {labels[largest_deposit['id']]}, the largest", per_share(largest_deposit["balance"][year]),
+                     f"Reported. {millions(largest_deposit['balance'][year])}.")
         
-        # Interest on group deposits, a year (all deposits)
         add_line("Interest on group deposits, a year", per_share(total_deposits_interest),
                  f"Reported. {millions(total_deposits_interest)}.")
         
-        # Tax on group deposits
         rate = shared.get("tau_B")
         add_line("Corporate income tax on interest earned (all deposits)", per_share(total_deposits_tax_home),
                  f"Estimated at {pct(rate)}. {millions(total_deposits_tax_home, 1)}.")
     elif len(all_deposits) == 1:
-        # Single deposit
+        # Single deposit: show individual position
         p = all_deposits[0]
+        label = labels[p["id"]]
+        add_line(f"Deposits with group counterparties ({label}), end of 2025", per_share(p["balance"][year]),
+                 f"Reported. {millions(p['balance'][year])}.")
+        
         interest_basis = f"{p['interest_basis']}. {millions(p['interest'])}."
         if p.get("rate") is not None and p.get("average") is not None:
             interest_basis += f" {pct(p['rate'])} on an average balance of {millions(p['average'])} in {year}."
-        add_line("Interest on group deposits, a year", per_share(p["interest"]), interest_basis)
+        add_line(f"Interest earned on {label}, a year", per_share(p["interest"]), interest_basis)
+        
+        rate = shared.get("tau_B")
+        add_line(f"Corporate income tax on that interest, a year", per_share(p["tax_home"]),
+                 f"Estimated at {pct(rate)}. {millions(p['tax_home'], 1)}.")
     
     for p in sorted(main, key=lambda p: (p["direction"] != "loan", labels[p["id"]])):
         loan = p["direction"] == "loan"

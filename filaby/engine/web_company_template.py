@@ -423,57 +423,72 @@ def company_web_document(c, document):
            local_source([e.record("debt_external")]),"External borrowings at year-end are unavailable",[e.value_ref("debt_external")])
     
     # D-153: Add total rows for group loans and deposits
-    # Compute totals over ALL positions, not just main
+    # Section 1 rows: total + of-which only with more than one position; single positions are listed individually
     all_loans = [p for p in c["positions"] if p["direction"] == "loan"]
     all_deposits = [p for p in c["positions"] if p["direction"] == "deposit"]
     
-    if all_loans:
+    if len(all_loans) > 1:
+        # Multiple loans: show totals and of-which, not individual positions
         total_loan_balance = total(p["balance"].get(year) for p in all_loans)
         total_loan_interest = total(p["interest"] for p in all_loans)
         
-        # Find the largest loan (L1)
         largest_loan = max(all_loans, key=lambda p: bounds(p["balance"].get(year))[0] if bounds(p["balance"].get(year)) else 0)
         
-        # Add total row
         assess(f"Group loans owed, end of {year}", total_loan_balance, local_source([e.record("pos_end",year,p["id"]) for p in all_loans]),
                "Group loan balances are required", [e.value_ref("pos_end",year) for p in all_loans])
         
-        # Add "of which L1" row only if there is more than one loan
-        if len(all_loans) > 1:
-            assess(f"of which {labels[largest_loan['id']]}, the largest", largest_loan["balance"].get(year),
-                   local_source([e.record("pos_end",year,largest_loan["id"])]),
-                   "Largest loan balance is required", [e.value_ref("pos_end",year,largest_loan["id"])])
+        assess(f"of which {labels[largest_loan['id']]}, the largest", largest_loan["balance"].get(year),
+               local_source([e.record("pos_end",year,largest_loan["id"])]),
+               "Largest loan balance is required", [e.value_ref("pos_end",year,largest_loan["id"])])
         
-        # Add interest on group loans (all loans)
+        total_loan_tax = total(p.get("tax_home") for p in all_loans)
         assess(f"Interest on group loans, a year", total_loan_interest, local_source([e.record("int_group",year,p["id"]) for p in all_loans]),
                "Group loan interest is required", [e.value_ref("int_group",year,p["id"]) for p in all_loans])
+        
+        # Add tax row for all loans
+        assess("Corporate income tax reduced by deducting that interest, a year",
+               total_loan_tax,
+               f"Estimated at {pct(c['tax_rate'])}. {money(total_loan_tax)}.",
+               "Loan tax is required", [e.value_ref("tax_rate")])
     
-    if all_deposits:
+    if len(all_deposits) > 1:
+        # Multiple deposits: show totals and of-which, not individual positions
         total_deposit_balance = total(p["balance"].get(year) for p in all_deposits)
         total_deposit_interest = total(p["interest"] for p in all_deposits)
         
-        # Find the largest deposit (D1)
         largest_deposit = max(all_deposits, key=lambda p: bounds(p["balance"].get(year))[0] if bounds(p["balance"].get(year)) else 0)
         
-        # Add total row
         assess(f"Group deposits held, end of {year}", total_deposit_balance, local_source([e.record("pos_end",year,p["id"]) for p in all_deposits]),
                "Group deposit balances are required", [e.value_ref("pos_end",year) for p in all_deposits])
         
-        # Add "of which D1" row only if there is more than one deposit
-        if len(all_deposits) > 1:
-            assess(f"of which {labels[largest_deposit['id']]}, the largest", largest_deposit["balance"].get(year),
-                   local_source([e.record("pos_end",year,largest_deposit["id"])]),
-                   "Largest deposit balance is required", [e.value_ref("pos_end",year,largest_deposit["id"])])
+        assess(f"of which {labels[largest_deposit['id']]}, the largest", largest_deposit["balance"].get(year),
+               local_source([e.record("pos_end",year,largest_deposit["id"])]),
+               "Largest deposit balance is required", [e.value_ref("pos_end",year,largest_deposit["id"])])
         
-        # Add interest on group deposits (all deposits)
+        total_deposit_tax = total(p.get("tax_home") for p in all_deposits)
         assess(f"Interest on group deposits, a year", total_deposit_interest, local_source([e.record("int_group",year,p["id"]) for p in all_deposits]),
                "Group deposit interest is required", [e.value_ref("int_group",year,p["id"]) for p in all_deposits])
+        
+        # Add tax row for all deposits
+        rate = shared.get("tau_B")
+        assess("Corporate income tax on that interest, a year",
+               total_deposit_tax,
+               f"Estimated at {pct(rate)}. {money(total_deposit_tax)}.",
+               "Deposit tax is required", [e.shared("tau_B")])
     
     handled = set()
+    # Skip individual rows for position types that already have totals
+    skip_loans = len(all_loans) > 1
+    skip_deposits = len(all_deposits) > 1
+    
     for p in ordered(main):
         pid, loan = p["id"], p["direction"] == "loan"
         members = p.get("joint_ids") or [pid]
         if pid in handled:
+            continue
+        # Skip individual loan/deposit rows if we already added totals
+        if (loan and skip_loans) or (not loan and skip_deposits):
+            handled.update(members)
             continue
         handled.update(members)
         grouped = ordered([x for x in c["positions"] if x["id"] in members])
