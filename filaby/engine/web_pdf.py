@@ -1,0 +1,317 @@
+"""Print one generated FiLaby report to a selectable local PDF.
+
+Input is the same document dictionary that the browser reads. Output is a file or
+an open binary stream. 1. Set up print typography. 2. Lay out report tables and
+missing-input references. 3. Print the report and its workbook evidence.
+"""
+from functools import lru_cache
+from hashlib import sha256
+from html import escape
+import json
+import os
+from pathlib import Path
+import re
+from threading import RLock
+
+import reportlab
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import (
+    CondPageBreak, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+)
+
+
+# 1. Embed a Unicode font so names, currencies and citations remain selectable.
+INK = colors.HexColor("#241d2c")
+PURPLE = colors.HexColor("#563177")
+MUTED = colors.HexColor("#514b57")
+RULE = colors.HexColor("#d8d1df")
+PALE = colors.HexColor("#f1edf4")
+WIDTH = A4[0] - 96
+FONT_LOCK = RLock()
+
+
+@lru_cache(maxsize=4)
+def _styles(font_directory=None):
+    candidates = [
+        (Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts", "segoeui.ttf", "segoeuib.ttf", "segoeuii.ttf"),
+        (Path("/usr/share/fonts/truetype/dejavu"), "DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "DejaVuSans-Oblique.ttf"),
+        (Path("/System/Library/Fonts/Supplemental"), "Arial.ttf", "Arial Bold.ttf", "Arial Italic.ttf"),
+        (Path(reportlab.__file__).parent / "fonts", "Vera.ttf", "VeraBd.ttf", "VeraIt.ttf"),
+    ]
+    prefix = "FiLaby"
+    if font_directory is not None:
+        folder = Path(font_directory)
+        files = ("Regular.ttf", "Bold.ttf", "Italic.ttf")
+        if not all((folder / f).is_file() for f in files):
+            raise ValueError("The portable PDF font files are missing.")
+        digest = sha256()
+        for filename in files:
+            digest.update((folder / filename).read_bytes())
+        prefix += digest.hexdigest()[:14]
+        candidates = [(folder, *files)]
+    regular_name, bold_name, italic_name = (prefix + face for face in ("Text", "Bold", "Italic"))
+    for folder, regular, bold, italic in candidates:
+        if all((folder / f).is_file() for f in (regular, bold, italic)):
+            for name, font in zip((regular_name, bold_name, italic_name), (regular, bold, italic)):
+                pdfmetrics.registerFont(TTFont(name, str(folder / font)))
+            pdfmetrics.registerFontFamily(regular_name, normal=regular_name, bold=bold_name,
+                                          italic=italic_name, boldItalic=bold_name)
+            break
+    base = dict(fontName=regular_name, textColor=INK, fontSize=10.4, leading=14.1,
+                spaceAfter=5, alignment=TA_LEFT, splitLongWords=True)
+    styles = {}
+    def style(name, **changes):
+        styles[name] = ParagraphStyle(name, **{**base, **changes})
+    style("body")
+    style("title", fontName=bold_name, fontSize=23, leading=27, spaceAfter=12, textColor=INK)
+    style("heading", fontName=bold_name, fontSize=15, leading=18, textColor=PURPLE,
+          spaceBefore=12, spaceAfter=7)
+    style("caption", fontName=bold_name, fontSize=10.3, leading=13, spaceBefore=6,
+          spaceAfter=4)
+    style("note", fontSize=9.2, leading=12.4, textColor=MUTED)
+    style("cell", fontSize=9.1, leading=11.6, spaceAfter=0)
+    style("column", fontName=bold_name, fontSize=8.9, leading=11.2, spaceAfter=0)
+    style("metric", fontName=bold_name, fontSize=14, leading=17, spaceAfter=2, textColor=PURPLE)
+    style("source", fontSize=9.2, leading=12.4, spaceAfter=4)
+    style("footnote", fontSize=9.2, leading=12.3, spaceAfter=2.2)
+    return styles
+
+
+def _text(value):
+    if isinstance(value, dict):
+        return str(value.get("text", ""))
+    return "" if value is None else str(value)
+
+
+def _xml(value):
+    # XML control bytes can occur in workbook notes copied from a report.
+    return escape(re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", _text(value))).replace("\n", "<br/>")
+
+
+def _safe_note(value):
+    text = re.sub(r'(?:[A-Z]:[\\/]|\\\\)[^\n;"]*?[\\/]([^\\/\n;"]+\.(?:pdf|xlsx?|csv|docx?|txt))\b',
+                  r'\1', _text(value), flags=re.I)
+    return re.sub(r'(?:[A-Z]:[\\/]|\\\\)[^\n;"]*', '[local folder]', text, flags=re.I)
+
+
+# 2. Preserve group rows, column spans, and the links between displayed amounts
+# and their explanations. Split wide inventories into panels with repeated row IDs.
+class _Report:
+    def __init__(self, styles):
+        self.styles = styles
+        self.story = []
+        self.notes = {}
+
+    def text(self, value, style="body"):
+        html = _xml(value)
+        if isinstance(value, dict):
+            if value.get("runs"):
+                parts = []
+                for run in value["runs"]:
+                    part = _xml(run.get("text"))
+                    if run.get("style") in ("bold", "strong"):
+                        part = "<b>" + part + "</b>"
+                    elif run.get("style") in ("italic", "emphasis"):
+                        part = "<i>" + part + "</i>"
+                    parts.append(part)
+                html = "".join(parts)
+            if value.get("reason"):
+                key = value.get("trace_id") or json.dumps([value["reason"], value.get("causes")], sort_keys=True, default=str)
+                if key not in self.notes:
+                    self.notes[key] = (len(self.notes) + 1, value)
+                index = self.notes[key][0]
+                html += f' <super><link href="#note{index}" color="#563177">[{index}]</link></super>'
+        return Paragraph(html, self.styles[style])
+
+    def add(self, value, style="body"):
+        if _text(value).strip() or isinstance(value, dict) and value.get("runs"):
+            if style in ("heading", "caption"):
+                # Reserve room for the first lines, including a split table row.
+                # A KeepTogether heading would move an entire long table off page one.
+                self.story.append(CondPageBreak(86 if style == "heading" else 60))
+            self.story.append(self.text(value, style))
+
+    def grid(self, rows, widths, heads=0, groups=(), spans=()):
+        if not rows:
+            return
+        widths = [v / sum(widths) * WIDTH for v in widths]
+        commands = [('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                    ('LEFTPADDING', (0, 0), (-1, -1), 5), ('RIGHTPADDING', (0, 0), (-1, -1), 5),
+                    ('TOPPADDING', (0, 0), (-1, -1), 4), ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+                    ('LINEBELOW', (0, 0), (-1, -1), .35, RULE)]
+        if heads:
+            commands.append(('BACKGROUND', (0, 0), (-1, heads - 1), PALE))
+        for row in groups:
+            commands.append(('BACKGROUND', (0, row), (-1, row), PALE))
+        commands.extend(('SPAN', (a, r), (b, r)) for r, a, b in spans if b > a)
+        table = Table(rows, colWidths=widths, repeatRows=heads, splitInRow=1, hAlign="LEFT")
+        table.setStyle(TableStyle(commands))
+        self.story.extend([table, Spacer(1, 5)])
+
+    def table(self, data):
+        headers, rows = data.get("headers", []), data.get("rows", [])
+        self.add(data.get("caption"), "caption")
+        header_lines = data.get("header_rows") or ([headers] if headers else [])
+        def expand(line):
+            values, spans = [], []
+            for value in line:
+                count = int(value.get("colspan", 1)) if isinstance(value, dict) else 1
+                spans.append((len(values), len(values) + count - 1))
+                values.extend([value] + [""] * (count - 1))
+            return values, spans
+        expanded = [expand(line) for line in header_lines]
+        n = max([len(v) for v, _ in expanded] + [len(row) for row in rows] + [0])
+        if not n:
+            return
+        kinds, spans = data.get("row_kinds", []), data.get("spans", {})
+        # For long inventories or many countries, repeat identity on each panel.
+        # Project each span onto the selected columns so neither heading nor
+        # shared value disappears when the column where it started lies outside.
+        panels = [list(range(n))] if n <= 6 else [[0] + list(range(i, min(i + 4, n))) for i in range(1, n, 4)]
+        for columns in panels:
+            output, merged, groups = [], [], []
+            def project(row, source_spans, header=False):
+                values = [row[c] if c < len(row) else "" for c in columns]
+                for left, right in source_spans:
+                    visible = [i for i, c in enumerate(columns) if left <= c <= right]
+                    if visible and right > left:
+                        start, end = visible[0], visible[-1]
+                        values[start] = row[left] if left < len(row) else ""
+                        merged.append((len(output), start, end))
+                        for i in range(start + 1, end + 1):
+                            values[i] = ""
+                output.append([self.text(v, "column" if header else "cell") for v in values])
+            for values, colspans in expanded:
+                project(values, colspans, True)
+            for i, row in enumerate(rows):
+                group = i < len(kinds) and kinds[i] == "group"
+                source_spans = [(0, n - 1)] if group else [
+                    (j, j + int(spans.get(f"{i},{j}", v.get("colspan", 1) if isinstance(v, dict) else 1)) - 1)
+                    for j, v in enumerate(row)]
+                if group:
+                    groups.append(len(output))
+                project(row, source_spans, group)
+            weights = data.get("widths") or ([1.65] + [1] * (n - 1))
+            if len(weights) != n or not all(isinstance(w, (float, int)) and w > 0 for w in weights):
+                weights = [1] * n
+            # Reserve enough space for a header such as "Group loan" even if
+            # the typeset reference allocated its ID column only a few points.
+            selected = [weights[i] for i in columns]
+            minimum = sum(selected) * .075
+            self.grid(output, [max(w, minimum) for w in selected], len(expanded), groups, merged)
+
+    def explain(self):
+        if not self.notes:
+            return
+        self.story.append(CondPageBreak(100))
+        self.add("Notes on reported figures", "heading")
+        for index, value in self.notes.values():
+            reason = _xml(_safe_note(value["reason"]))
+            refs = []
+            for cause in value.get("causes", []):
+                parts = [cause.get("company"), cause.get("sheet"), cause.get("field"),
+                         cause.get("position"), cause.get("year")]
+                if cause.get("cell"):
+                    parts.append(cause["cell"])
+                label = " · ".join(str(x) for x in parts if x not in ("", None))
+                if label and label not in refs:
+                    refs.append(label)
+            addresses = " / ".join(refs)
+            detail = f' <font color="#514b57">{_xml(addresses)}</font>' if addresses else ""
+            self.story.append(Paragraph(f'<a name="note{index}"/><b>[{index}]</b> {reason}{detail}',
+                                        self.styles["footnote"]))
+
+
+# 3. Print the headings, figures, scope, detailed sections and cited workbook
+# rows supplied for this particular report. No dataset-specific copy is added.
+def write_report_pdf(report_document, output, *, dataset=None, font_directory=None):
+    """Write a PDF to a path or writable binary stream from one web document."""
+    with FONT_LOCK:
+        styles = _styles(font_directory)
+    page = _Report(styles)
+    doc = report_document
+    title = _text(doc.get("title") or doc.get("name") or "FiLaby report")
+    page.add(title, "title")
+    page.add(doc.get("specimen_warning"), "note")
+    metrics = doc.get("metrics") or []
+    if metrics:
+        cells = []
+        for m in metrics:
+            trace = m.get("trace") or {}
+            value = {**trace, "text": _text(m.get("value"))}
+            items = [page.text(m["label"], "column"), page.text(value, "metric")]
+            for extra in (m.get("qualifier"), m.get("detail")):
+                if _text(extra):
+                    items.append(page.text(extra, "cell"))
+            cells.append(items)
+        page.grid([cells], [1] * len(cells))
+    intro = doc.get("intro_blocks") or doc.get("intro") or []
+    if isinstance(intro, str):
+        intro = [intro]
+    sections = doc.get("sections", [])
+    lead = next((p for p in list(intro) + [b for s in sections for b in s.get("blocks", [])]
+                 if re.match(r"^(?:In short|Take[- ]aways)[:.]\s*", _text(p), re.I)), None)
+    if lead is not None:
+        page.add("In short", "heading")
+        lead_text = re.sub(r"^(?:In short|Take[- ]aways)[:.]\s*", "", _text(lead), flags=re.I)
+        page.add({**lead, "text": lead_text, "runs": []} if isinstance(lead, dict) else lead_text)
+    context = [p for p in intro if p is not lead]
+    if context:
+        page.add("Scope and method", "heading")
+        for p in context:
+            page.add(p)
+    for section in list(sections) + list(doc.get("supplements") or []):
+        page.add(section.get("heading"), "heading")
+        blocks = section.get("blocks")
+        if blocks is None:
+            blocks = [*section.get("paragraphs", []), *[{"type":"table", "table":t} for t in section.get("tables", [])],
+                      *[{"type":"note", "text":p} for p in section.get("notes", [])]]
+        for block in blocks:
+            if block is lead:
+                continue
+            kind = block.get("type") if isinstance(block, dict) else "paragraph"
+            if kind == "table":
+                page.table(block["table"])
+            else:
+                page.add(block, "note" if kind == "note" else "body")
+    page.explain()
+    if doc.get("evidence"):
+        page.story.append(PageBreak())
+        page.add("Workbook sources", "heading")
+        page.add(doc.get("workbook"), "note")
+        for row in doc["evidence"]:
+            field = " · ".join(str(row[k]) for k in ("sheet", "row", "field", "item", "year")
+                               if row.get(k) is not None and row[k] != "")
+            page.add(field, "caption")
+            source = [str(row[k]) for k in ("issuer", "document") if row.get(k)]
+            if row.get("page") not in (None, ""):
+                source.append("p. " + str(row["page"]))
+            value = " ".join(str(row[k]) for k in ("value", "unit") if row.get(k) not in (None, ""))
+            excluded = "Submitted amount excluded from the calculation"
+            calculation = row.get("calculation")
+            if not calculation and row.get("status") == excluded:
+                calculation = excluded  # Older exports stored this explanation in status.
+            details = [x for x in (value, " · ".join(source), row.get("quote"),
+                                   _safe_note(row.get("note")), calculation) if x]
+            page.add(" — ".join(map(str, details)), "source")
+    destination = str(output) if isinstance(output, (str, os.PathLike)) else output
+    pdf = SimpleDocTemplate(destination, pagesize=A4, leftMargin=42, rightMargin=42,
+                            topMargin=46, bottomMargin=43, title=title, author="FiLaby",
+                            invariant=1, pageCompression=1)
+    def frame(canvas, document):
+        canvas.saveState()
+        canvas.setFillColor(PURPLE)
+        canvas.setFont(styles["heading"].fontName, 10)
+        canvas.drawString(48, A4[1] - 29, "FiLaby")
+        canvas.setStrokeColor(RULE)
+        canvas.line(48, 34, A4[0] - 48, 34)
+        canvas.setFont(styles["body"].fontName, 8.5)
+        canvas.setFillColor(MUTED)
+        canvas.drawRightString(A4[0] - 48, 20, str(document.page))
+        canvas.restoreState()
+    pdf.build(page.story, onFirstPage=frame, onLaterPages=frame)
