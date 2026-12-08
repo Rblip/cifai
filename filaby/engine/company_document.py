@@ -423,7 +423,7 @@ def company_document(c, statement=None):
             phrase = term(purpose)
             if purpose.get("quote"):
                 phrase += f' (“{purpose["quote"]}”)'
-            details.append(f"{phrase}. {refs([purpose])}")
+            details.append(f"Purpose: {phrase}. {refs([purpose])}")
     for y in range(2022, 2026):
         a = c["annual"][y]
         prev = c["annual"][y-1]
@@ -440,11 +440,11 @@ def company_document(c, statement=None):
                 multiple_int = int(round(multiple)) if multiple is not None else None
                 multiple_words = number_to_words(multiple_int) if multiple_int is not None else None
                 details.append(f"In the same year as the rise of {y}, the company paid a dividend "
-                               f"{multiple_words} times the usual one.")
+                               f"{multiple_words} times the usual one")
         if a["label"] in ("I", "M"):
             acquisitions = entry.get(("acquisitions", None, y), {}).get("value")
             if acquisitions is not None and acquisitions > 0:
-                details.append(f"In the same year as the rise of {y}, it bought another business.")
+                details.append(f"in the same year as the rise of {y}, it bought another business.")
     for p in main:
         if p.get("joint"):
             details.append(f"{labels[p['id']]}: the report gives joint interest of "

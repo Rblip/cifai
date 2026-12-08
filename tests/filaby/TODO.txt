@@ -8,7 +8,6 @@ test_company_document.py::test_purpose_example_sa
 test_company_document.py::test_purpose_logistica
 test_company_document.py::test_in_short_not_found_example_sa
 test_company_document.py::test_maturity_example_sa
-test_build.py::test_no_company_names_in_engine
 
 # 6. Appendix: per euro of earnings for other positions; one deduction row (D-154)
 test_company_document.py::test_appendix_other_loans_logistica

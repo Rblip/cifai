@@ -132,8 +132,8 @@ def export_web(directory, bundle, companies):
     payload = save_report_files(directory, bundle)
     (directory / "report-data.js").write_text("window.FILABY_REPORT = " + payload + ";\n", encoding="utf-8")
     (directory / "checker-data.js").write_text("window.FILABY_CHECKER = null;\n", encoding="utf-8")
-    if bundle["dataset"] == "example":
-        example = next(c for c in companies if c["name"] == "Example S.A.")
+    if bundle["dataset"] == "example" and companies:
+        example = companies[0]
         shutil.copyfile(example["path"], directory / "FiLaby_fixture_ExampleSA_corrected.xlsx")
 
 

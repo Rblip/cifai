@@ -708,14 +708,40 @@ def company_web_document(c, document):
     else:
         section3.append(_block("note","Positions are ranked by gross year-end balances. Source IDs refer to the team’s source register."))
     details=document["sections"][2].get("notes",[])
-    purposes=[s for s in details if s.startswith(("Purpose in ", "In 20", "In the same year"))]
+    purposes=[s for s in details if s.startswith(("Purpose in ", "In 20", "In the same year", "in the same year", "Purpose: "))]
     if purposes:
-        # Join with space, but ensure proper punctuation
-        joined = " ".join(purposes)
-        # Add "None found." prefix if there are no purpose strings (only year sentences)
-        has_purpose = any(s.startswith("Purpose in ") for s in purposes)
-        if not has_purpose:
-            joined = "None found. " + joined
+        # Separate purposes from year sentences
+        purpose_strings = [s for s in purposes if s.startswith(("Purpose in ", "Purpose: "))]
+        year_strings = [s for s in purposes if s.startswith(("In 20", "In the same year", "in the same year"))]
+        
+        # Process purpose strings: strip "Purpose: " prefix
+        purpose_strings = [s.replace("Purpose: ", "") if s.startswith("Purpose: ") else s for s in purpose_strings]
+        
+        # Join purpose strings with space, year sentences with semicolon
+        joined_purposes = " ".join(purpose_strings) if purpose_strings else ""
+        # Add period only to the last year string
+        if year_strings:
+            year_strings_with_period = year_strings[:-1] + [year_strings[-1] if year_strings[-1].endswith('.') else year_strings[-1] + '.']
+            joined_years = "; ".join(year_strings_with_period) if year_strings_with_period else ""
+        else:
+            joined_years = ""
+        
+        # Combine: if there are purpose strings, use them; otherwise add "None found."
+        if joined_purposes or joined_years:
+            prefix = "Purpose stated by the company. "
+            if not purpose_strings and joined_years:
+                prefix += "None found. "
+            # Combine purposes and year sentences
+            if joined_purposes and joined_years:
+                joined = joined_purposes + "; " + joined_years
+            elif joined_years:
+                joined = joined_years
+            else:
+                joined = joined_purposes
+            section3.append(_block("paragraph", prefix + joined))
+        else:
+            section3.append(_block("paragraph",e.unavailable("The workbook gives no company statement explaining the purpose of the funding.",
+                                [e.ref("Entities","stated_purpose","B16:B19")],"Purpose stated by the company. None found.")))
         section3.append(_block("paragraph","Purpose stated by the company. " + joined))
     else:
         section3.append(_block("paragraph",e.unavailable("The workbook gives no company statement explaining the purpose of the funding.",
