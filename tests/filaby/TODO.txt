@@ -12,7 +12,6 @@
 # 8. "Unavailable" replaced by not found / n.a. (point 5)
 
 # 9. Country page wording (reference spain_page_body.tex)
-test_country.py::test_outcome_sentence_wording
 # ---- Added 8 December 2026 (course team): decisions D-137, D-156, D-157, D-158 of the method specification.
 # ---- Do these after group 9, one group per commit.
 

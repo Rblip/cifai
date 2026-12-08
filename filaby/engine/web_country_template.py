@@ -471,8 +471,13 @@ def country_page(d):
     share_refs = [r for r in size_causes if r["company"] in excluded_shares and r.get("year")==2025 and
                   (r["field"]=="S" or r["field"]=="pos_end" and
                    any(c["name"]==r["company"] and p["id"]==r.get("position") for c,p,_ in entries(d,"loan")))]
-    takeaway = block("paragraph","Take-aways. "+(take or ("The supported company loan balances do not give a break-even distribution."
-                     if excluded_shares else "The table gives the effects for identified cross-border group positions.")),share_refs)
+    # Check if there's a takeaway sentence from country.py
+    takeaway_sentence = d.get("takeaway_sentence", "")
+    if takeaway_sentence:
+        takeaway = block("paragraph", "Take-aways. " + takeaway_sentence, share_refs)
+    else:
+        takeaway = block("paragraph","Take-aways. "+(take or ("The supported company loan balances do not give a break-even distribution."
+                         if excluded_shares else "The table gives the effects for identified cross-border group positions.")),share_refs)
     if share_refs:
         takeaway.update(output="Break-even shares by year-end loan balance",
                         reason="The distribution uses companies with complete year-end group loan balances. Missing balances: "

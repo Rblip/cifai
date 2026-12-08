@@ -717,9 +717,11 @@ def country_document(d, committees):
         # D-152: Report tested share and shares over tested loans only
         if tested_share is not None:
             sentence = (f"The break-even stake test covers each company's largest group loan, together {span(tested_share, 100, 1, '%')} of the group loans by amount owed. "
-                        f"We estimate that for {span(shares['above'], 100, 1, '%')} of the loans tested, the group held more than the break-even stake, so these loans lowered the group's tax. "
-                        f"For {span(shares['below'], 100, 1, '%')} it held less, so they raised it. "
-                        f"For {span(shares['unknown'], 100, 1, '%')}, computing the break-even stake would require information not found in the published reports.")
+                        f"We estimate that for {span(shares['above'], 100, 0, '%')} of the loans tested, the group held more than the break-even stake, so these loans lowered the group's tax. "
+                        f"For {span(shares['below'], 100, 0, '%')} it held less, so they raised it. "
+                        f"For {span(shares['unknown'], 100, 0, '%')}, computing the break-even stake would require information not found in the published reports.")
+            # Save sentence for take-aways
+            d["takeaway_sentence"] = sentence
         else:
             sentence = (f"By amount owed on all group loans at year-end, the group held more than the break-even stake for {span(shares['above'], 100, 0, '%')}, "
                         f"less for {span(shares['below'], 100, 0, '%')}, and the result was undetermined for {span(shares['unknown'], 100, 0, '%')}.")
@@ -867,8 +869,12 @@ def build_overview(countries, committees):
         counts.append([label] + row)
     transparency = table("What the published reports disclose",
                          ["Input"] + [f"{d['name']} · {k}s" for d,k in columns], counts)
+    # Add takeaway sentence if available
+    paragraphs = ["Several loans to the same group counterparty count once per borrowing company. Joint interest counts as partly stated for each linked position."]
+    if "takeaway_sentence" in d:
+        paragraphs.append(d["takeaway_sentence"])
     sec1 = section("1  Transparency of intra-group loans and deposits",
-                   ["Several loans to the same group counterparty count once per borrowing company. Joint interest counts as partly stated for each linked position."],
+                   paragraphs,
                    [transparency])
 
     country_names = [d["name"] for d in countries]
