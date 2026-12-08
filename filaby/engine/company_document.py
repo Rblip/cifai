@@ -598,15 +598,14 @@ def company_document(c, statement=None):
         figures.append(["Funding and tax of the main lender", f"Equity-funded share: {pct(par.get('theta'))}. "
                         f"Tax on profit: {pct(par.get('tauL'))}.", refs(source_records)])
     # Add deduction row to company figures
-    deduction_text = "yes: the company pays corporate income tax, and its interest is below the legal cap (30% of EBITDA)"
-    if now.get("usable") == "doubtful":
+    usable_value = now.get("usable")
+    saves_tax_value = now.get("savesTax")
+    if usable_value == "doubtful" or saves_tax_value == "may not save tax":
         deduction_text = "not certain: may not save tax"
-    elif now.get("usable") == "usable":
-        deduction_text = "yes: saves tax"
-    elif now.get("savesTax") == "may not save tax":
-        deduction_text = "not certain: may not save tax"
-    elif now.get("savesTax") == "saves tax":
-        deduction_text = "yes: saves tax"
+    elif usable_value == "usable" or saves_tax_value == "saves tax":
+        deduction_text = "yes: the company pays corporate income tax, and its interest is below the legal cap (30% of EBITDA)"
+    else:
+        deduction_text = usable_value or "Unavailable"
     figures.append(["Does deducting the interest reduce tax in 2025?", deduction_text, source("cur_tax", "int_expense_total", "int_income_total")])
     
     sections.append(dict(heading="Appendix   Other loans and deposits",

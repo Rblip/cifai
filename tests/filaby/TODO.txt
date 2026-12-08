@@ -6,10 +6,6 @@
 # 5. Purpose paragraph and "Not found in ..." sentence (general rules, no company names)
 
 # 6. Appendix: per euro of earnings for other positions; one deduction row (D-154)
-test_company_document.py::test_appendix_other_loans_logistica
-test_company_document.py::test_appendix_deduction_row[example]
-test_company_document.py::test_appendix_deduction_row[envases]
-test_company_document.py::test_appendix_deduction_row[logistica]
 
 # 7. Validity screen: "n.a." in the value-from-growth row (D-153)
 test_company_document.py::test_loss_validity_sentence

@@ -660,19 +660,37 @@ def company_web_document(c, document):
         # If per_share_val is a detail object, extract the value
         if isinstance(per_share_val, dict) and "text" in per_share_val:
             per_share_val = per_share_val.get("text")
-        # Try to parse the value
+        # Try to parse the value - handle strings like "EUR 0.75" or "0.75"
         try:
-            per_val = float(per_share_val.split()[0].replace(",", "")) if per_share_val and isinstance(per_share_val, str) else None
+            if isinstance(per_share_val, str):
+                # Extract the numeric part from strings like "EUR 0.75" or "0.75"
+                parts = per_share_val.split()
+                # Find the first part that looks like a number
+                per_val_str = None
+                for part in parts:
+                    if part.replace(".", "").replace(",", "").replace("-", "").isdigit():
+                        per_val_str = part
+                        break
+                per_val = float(per_val_str.replace(",", "")) if per_val_str else None
+            elif isinstance(per_share_val, (int, float)):
+                per_val = float(per_share_val)
+            else:
+                per_val = None
         except:
             per_val = None
         try:
-            eps_num = float(eps_val.split()[0].replace(",", "")) if eps_val and isinstance(eps_val, str) else None
+            if isinstance(eps_val, str):
+                eps_num = float(eps_val.split()[0].replace(",", ""))
+            elif isinstance(eps_val, (int, float)):
+                eps_num = float(eps_val)
+            else:
+                eps_num = None
         except:
             eps_num = None
         if eps_num is not None and eps_num <= 0:
             return "n.a. (loss)" if per_val is not None else "Unavailable"
         elif per_val is not None and eps_num is not None:
-            return fmt(per_val / eps_num)
+            return fmt(per_val / eps_num, digits=1)
         else:
             return "Unavailable"
     
@@ -691,9 +709,8 @@ def company_web_document(c, document):
             elif "cash pool" in str(p.get("note") or "").casefold():
                 cp += ", cash pool"
             # D-153: Per euro of earnings
-            eps_val = shared.get("eps")
             per_share_val = per_cell(p["balance"].get(year),"The closing position balance is unavailable",[e.value_ref("pos_end",year,pid)])
-            per_euro = per_euro_of_earnings(per_share_val, eps_val)
+            per_euro = per_euro_of_earnings(per_share_val, eps)
             rows.append([labels[pid],cp,money(p["balance"].get(year)),per_share_val,
                          per_euro, term_cell(p,"rate"), local_source([r for r in c["values"] if r.get("item")==pid and r["var"] in ("pos_end","int_group") and r.get("value") is not None])])
         return _table(["ID","Group counterparty (country)",f"Amount, end of {year}","Per share","Per euro of earnings","Interest rate, a year","Source"],rows)
@@ -825,34 +842,16 @@ def company_web_document(c, document):
                local_source([e.record("debt_external"),e.record("cash_end")]+[e.record("pos_end",year,p["id"]) for p in included])],
               [f"Share price, 31 December {year}",show(shared.get("price"),lambda x:cur+" "+fmt(x),"Assessment-date closing price is missing",[e.shared("price")]),"Growth committee, share price"]]
     # D-153: Add deduction row to company figures
-    deduction_text = "yes: the company pays corporate income tax, and its interest is below the legal cap (30% of EBITDA)"
     usable_value = now.get("usable")
     saves_tax_value = now.get("savesTax")
     if usable_value == "doubtful" or saves_tax_value == "may not save tax":
         deduction_text = "not certain: may not save tax"
     elif usable_value == "usable" or saves_tax_value == "saves tax":
-        deduction_text = "yes: saves tax"
+        deduction_text = "yes: the company pays corporate income tax, and its interest is below the legal cap (30% of EBITDA)"
+    else:
+        deduction_text = usable_value or "Unavailable"
     figures.append(["Does deducting the interest reduce tax in 2025?", deduction_text,
                    local_source([e.record("cur_tax"),e.record("int_expense_total"),e.record("int_income_total")])])
-    if loans:
-        # Convert internal representation to new v0.62 wording
-        usable_value = now.get("usable")
-        if usable_value == "usable":
-            deduction = "yes: saves tax"
-        elif usable_value == "doubtful":
-            deduction = "not certain: may not save tax"
-        else:
-            deduction = usable_value or e.unavailable("The domestic interest deduction cannot be determined",deduction_causes())
-        if isinstance(deduction,str):
-            detail = [deduction.capitalize()+"."]
-            if now.get("curTax") is not None:
-                detail.append(f"Consolidated current income tax was {money(now['curTax'])}.")
-            if now.get("netInt") is not None:
-                detail.append(f"Net interest expense was {money(now['netInt'])}.")
-            if shared.get("limit_ratio") is not None and shared.get("limit_threshold") is not None:
-                detail.append(f"The deduction limit is the higher of {pct(shared['limit_ratio'])} of EBITDA and {money(shared['limit_threshold'])}.")
-            deduction = " ".join(detail)
-        figures.append(["Interest deductible in "+home,deduction,local_source([e.record("cur_tax"),e.record("int_expense_total"),e.record("int_income_total")])])
     agreement=next((v for k,v in c["entities"].items() if k.startswith("agreement with")), {})
     if agreement.get("value") and "conflict" not in str(agreement["value"]).lower():
         agreement_val=str(agreement["value"])
