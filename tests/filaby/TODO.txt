@@ -8,7 +8,6 @@
 # 6. Appendix: per euro of earnings for other positions; one deduction row (D-154)
 
 # 7. Validity screen: "n.a." in the value-from-growth row (D-153)
-test_company_document.py::test_loss_validity_sentence
 
 # 8. "Unavailable" replaced by not found / n.a. (point 5)
 test_company_document.py::test_no_unavailable[example]

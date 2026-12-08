@@ -410,8 +410,8 @@ def company_web_document(c, document):
         
         if validity_messages:
             basis_text = validity_messages[0]  # First failing check
-            assess("of which value from growth", None, basis_text, growth_reason,
-                   growth_inputs or [e.ref("Parameters","growth_validity",category="method")], True)
+            # For D-153: show "n.a." in value cell with basis as the reason
+            assessment.append(["of which value from growth", "n.a.", "n.a.", basis_text])
         else:
             assess("of which value from growth",growth,growth_reason if growth is None else
                    f"Estimated at a cost of equity of {pct(par['r'])}.",growth_reason,
