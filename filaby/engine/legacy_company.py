@@ -282,11 +282,20 @@ def read_available_company(path, committees=None):
     path = Path(path)
     wb = load_workbook(path,data_only=True)
     try:
-        version = re.search(r"\bv(0\.5(?:0|2)?)\b",str(wb["Values"]["A1"].value))
-        if not version:
+        # Check template version first - reject old templates before any other reading
+        version_match = re.search(r"\bv(0\.\d+)\b", str(wb["Values"]["A1"].value))
+        if version_match:
+            version = version_match.group(1)
+            if version in ("0.5", "0.52", "0.54"):
+                raise ValueError(f"{path.name}: template v{version} is no longer supported. From 13 December every team works in v0.62.")
+            if version not in ("0.61", "0.62"):
+                raise ValueError(f"{path.name}: template v{version} is not supported. Use v0.61 (Spain example) or v0.62.")
+            # v0.61 and v0.62 use the new reader
             return read_company(path, publication=True)
-        sheets = {key:list(wb[key].values) for key in
-                  ("Values","Positions","Entities","Sources","Shared inputs","Parameters","Our results")}
+        # No version match - try to read as v0.62
+        # Define sheets as None to satisfy pyflakes, though we won't use it
+        sheets = None
+        return read_company(path, publication=True)
     finally:
         wb.close()
     values, entities, source_rows = sheets["Values"], sheets["Entities"], sheets["Sources"]
