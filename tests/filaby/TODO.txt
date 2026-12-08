@@ -4,8 +4,6 @@
 # Work through the groups in order; one group per commit.
 
 # 5. Purpose paragraph and "Not found in ..." sentence (general rules, no company names)
-test_company_document.py::test_no_purpose_year_prefix_or_none_stated[example]
-test_company_document.py::test_no_purpose_year_prefix_or_none_stated[logistica]
 test_company_document.py::test_purpose_example_sa
 test_company_document.py::test_purpose_logistica
 test_company_document.py::test_in_short_not_found_example_sa

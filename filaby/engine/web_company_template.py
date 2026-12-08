@@ -708,9 +708,15 @@ def company_web_document(c, document):
     else:
         section3.append(_block("note","Positions are ranked by gross year-end balances. Source IDs refer to the team’s source register."))
     details=document["sections"][2].get("notes",[])
-    purposes=[s for s in details if s.startswith(("Purpose in ", "In 20"))]
+    purposes=[s for s in details if s.startswith(("Purpose in ", "In 20", "In the same year"))]
     if purposes:
-        section3.append(_block("paragraph","Purpose stated by the company. "+" ".join(purposes)))
+        # Join with space, but ensure proper punctuation
+        joined = " ".join(purposes)
+        # Add "None found." prefix if there are no purpose strings (only year sentences)
+        has_purpose = any(s.startswith("Purpose in ") for s in purposes)
+        if not has_purpose:
+            joined = "None found. " + joined
+        section3.append(_block("paragraph","Purpose stated by the company. " + joined))
     else:
         section3.append(_block("paragraph",e.unavailable("The workbook gives no company statement explaining the purpose of the funding.",
                             [e.ref("Entities","stated_purpose","B16:B19")],"Purpose stated by the company. None found.")))

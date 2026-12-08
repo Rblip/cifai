@@ -17,6 +17,17 @@ COUNTRY_NAMES = {"BE": "Belgium", "DE": "Germany", "ES": "Spain", "FR": "France"
 NA = "Unavailable"
 
 
+def number_to_words(n):
+    """Convert a positive integer to words (1-20)."""
+    words = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+             "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+             "nineteen", "twenty"]
+    try:
+        return words[int(n)]
+    except (ValueError, TypeError, IndexError):
+        return str(n)
+
+
 # 1. Convert to publication units only at display time. Show both endpoints if the
 # source supports a range. Keep an unreported amount distinct from a reported zero.
 def slug(text):
@@ -408,11 +419,11 @@ def company_document(c, statement=None):
     
     details = []
     for y, purpose in c["purposes"].items():
-        if purpose.get("value"):
+        if purpose.get("value") and str(purpose["value"]).lower() not in ("none stated","not_found"):
             phrase = term(purpose)
-            if purpose.get("quote") and str(purpose["value"]).lower() not in ("none stated","not_found"):
+            if purpose.get("quote"):
                 phrase += f' (“{purpose["quote"]}”)'
-            details.append(f"Purpose in {y}: {phrase}. {refs([purpose])}")
+            details.append(f"{phrase}. {refs([purpose])}")
     for y in range(2022, 2026):
         a = c["annual"][y]
         prev = c["annual"][y-1]
@@ -425,13 +436,15 @@ def company_document(c, statement=None):
             current = entry.get(("dividends_paid", None, y), {}).get("value")
             multiple = divide(current, sum(dividends)/3) if None not in dividends else None
             if multiple is not None:
-                details.append(f"In {y}, loans rose by {change}. In the same year, dividends were "
-                               f"{fmt(multiple, 1, trim=True)} times the average in the other three years of 2022–2025.")
+                # Format multiple as whole number in words
+                multiple_int = int(round(multiple)) if multiple is not None else None
+                multiple_words = number_to_words(multiple_int) if multiple_int is not None else None
+                details.append(f"In the same year as the rise of {y}, the company paid a dividend "
+                               f"{multiple_words} times the usual one.")
         if a["label"] in ("I", "M"):
             acquisitions = entry.get(("acquisitions", None, y), {}).get("value")
             if acquisitions is not None and acquisitions > 0:
-                details.append(f"In {y}, loans rose by {change}. In the same year, the company "
-                               f"spent {millions(acquisitions)} on acquisitions.")
+                details.append(f"In the same year as the rise of {y}, it bought another business.")
     for p in main:
         if p.get("joint"):
             details.append(f"{labels[p['id']]}: the report gives joint interest of "
@@ -454,13 +467,16 @@ def company_document(c, statement=None):
     if main:
         section3_paragraphs.append("Main positions are the largest loan and the largest deposit by year-end 2025 amount.")
     
-    # Add purpose paragraph
-    purpose_texts = [f"Purpose in {y}: {phrase}. {refs([purpose])}" 
-                     for y, purpose in c["purposes"].items() if purpose.get("value")]
+    # Add purpose paragraph - general rules, no company names, no "none stated"
+    purpose_texts = []
+    for y, purpose in c["purposes"].items():
+        value = purpose.get("value")
+        # A purpose of "none stated", NOT_FOUND, or empty is no purpose
+        if value and value not in ("none stated", "NOT_FOUND"):
+            purpose_texts.append(f"{value}. {refs([purpose])}")
     if purpose_texts:
         section3_paragraphs.append("Purpose stated by the company. " + " ".join(purpose_texts))
-    else:
-        section3_paragraphs.append("Purpose stated by the company. None found.")
+
     
     # D-153: Terms paragraph - state what is found, then "Not found: ..." for missing terms
     terms_found = []
