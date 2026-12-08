@@ -717,8 +717,9 @@ def country_document(d, committees):
         # D-152: Report tested share and shares over tested loans only
         if tested_share is not None:
             sentence = (f"The break-even stake test covers each company's largest group loan, together {span(tested_share, 100, 1, '%')} of the group loans by amount owed. "
-                        f"We estimate that for {span(shares['above'], 100, 1, '%')} of the loans tested the group held more than the break-even stake, "
-                        f"for {span(shares['below'], 100, 1, '%')} less, and for {span(shares['unknown'], 100, 1, '%')} the result was undetermined.")
+                        f"We estimate that for {span(shares['above'], 100, 1, '%')} of the loans tested, the group held more than the break-even stake, so these loans lowered the group's tax. "
+                        f"For {span(shares['below'], 100, 1, '%')} it held less, so they raised it. "
+                        f"For {span(shares['unknown'], 100, 1, '%')}, computing the break-even stake would require information not found in the published reports.")
         else:
             sentence = (f"By amount owed on all group loans at year-end, the group held more than the break-even stake for {span(shares['above'], 100, 0, '%')}, "
                         f"less for {span(shares['below'], 100, 0, '%')}, and the result was undetermined for {span(shares['unknown'], 100, 0, '%')}.")

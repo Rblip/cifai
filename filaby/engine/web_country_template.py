@@ -301,7 +301,7 @@ INPUTS = [
     ("Interest for the year", "interest", "1"),
     ("Interest deductible (tax paid; interest below the legal cap)", "deduction", "1"),
     ("Group counterparty", None, None), ("Group counterparty named", "name", "1"),
-    ("Its country", "country", "1"), ("Group counterparty's funding and tax", "funding", "1"),
+    ("Its country", "country", "1"), ("Group counterparty's funding and tax (largest loan of each company)", "funding", "1"),
     ("Terms", None, None), ("Interest rate, or how it is set", "rate", "—"),
     ("Maturity", "maturity", "—"), ("Ending early; what happens if the company is sold", "early", "—"),
     ("Ownership and purpose", None, None), ("Parent's stake in the company", "stake", "1"),
@@ -534,7 +534,7 @@ def overview_page(countries, overview_doc):
             ["Stated in the reports searched, for how many of the loans and deposits"] + [""] * len(columns)]
     for key,label in (("name","Group counterparty named"),("country","Its country"),("interest","Interest for the year"),
                       ("rate","Interest rate, or how it is set"),("maturity","Maturity, or notice for withdrawing"),
-                      ("early","Ending early; if the company is sold"),("funding","Group counterparty's funding and tax")):
+                      ("early","Ending early; if the company is sold"),("funding","Group counterparty's funding and tax (largest loan of each company)")):
         values = []
         for d,k in columns:
             if k=="deposit" and key=="funding":
