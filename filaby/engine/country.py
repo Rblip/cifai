@@ -452,6 +452,7 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
                     # Non-C1 loans: add None entries to maintain structure
                     e["home"].append(None)
                     e["abroad"].append(None)
+                    home_rate, foreign_rate = None, None
                     home_field, foreign_field = "deduction", "funding"
             else:
                 home_rate, foreign_rate = c["shared"].get("tau_B"), p.get("country_rate")

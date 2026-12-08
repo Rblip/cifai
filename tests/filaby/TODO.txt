@@ -3,12 +3,6 @@
 # in the same commit. Never add a line to silence a test that used to pass.
 # Work through the groups in order; one group per commit.
 
-# 1. Crash: C1 named on a smaller domestic loan (country.py, home_rate unbound for a non-C1 loan first)
-test_numbers.py::test_result[c1_smaller-B1]
-test_numbers.py::test_result[c1_smaller-B3]
-test_numbers.py::test_result[c1_smaller-B4]
-test_numbers.py::test_c1_by_name_first
-
 # 2. Section 2: only L1 is tested (D-152)
 test_company_document.py::test_section2_tests_only_l1[logistica]
 test_company_document.py::test_section2_note_names_untested_loan
