@@ -40,3 +40,30 @@ test_company_document.py::test_no_unavailable[logistica]
 # 9. Country page wording (reference spain_page_body.tex)
 test_country.py::test_funding_row_label
 test_country.py::test_outcome_sentence_wording
+# ---- Added 8 December 2026 (course team): decisions D-137, D-156, D-157, D-158 of the method specification.
+# ---- Do these after group 9, one group per commit.
+
+# 10. D-156: the lender's accounts combine lines. Interest income shown only with dividends and no financial
+#     debt: theta = 1. Participation income shown only with other income: tau_L from the minimum tax to the
+#     statutory rate. Otherwise: tau_R from 0 to the statutory rate.
+test_numbers.py::test_result[lender_combined-B1]
+test_numbers.py::test_result[lender_combined-B4]
+
+# 11. D-157: a loan whose lender's country is not stated. Country page, section 1: a block of its own (tax
+#     reduced at home in full; tax collected "not known"); the abroad block reads "none known" if empty.
+#     Company document: "not known" in section 2; In short names "the name and country of L1's group counterparty".
+test_country.py::test_country_not_stated_block
+test_country.py::test_country_not_stated_not_in_abroad_block
+test_company_document.py::test_country_not_stated_in_short
+test_company_document.py::test_country_not_stated_section2_not_known
+
+# 12. D-158: wording of C1. Section 2 note when C1's loan is not L1; country page sentence "largest group loan
+#     from abroad (or its largest group loan where none is from abroad)". The sentence's target changed, so the
+#     test that passed before is listed here until the wording follows.
+test_company_document.py::test_section2_note_when_c1_is_not_l1
+test_country.py::test_tested_share_and_outcomes
+
+# 13. D-137: a C1 in the home country without public accounts is treated like one abroad: tau_R from 0 to the
+#     statutory rate (not the home rate). The targets for c1_smaller changed (B1 0 to 1, B3 not known).
+test_numbers.py::test_result[c1_smaller-B1]
+test_numbers.py::test_result[c1_smaller-B3]

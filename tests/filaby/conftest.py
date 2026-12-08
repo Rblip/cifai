@@ -119,6 +119,26 @@ def c1_smaller():
 
 
 @pytest.fixture(scope="session")
+def lender_combined():
+    """D-156: Example S.A. v0.62; the lender's interest income and participation income are shown only together
+    with other income (NOT_FOUND); it has no financial debt."""
+    return run_of("lc", [FIXTURES / "FiLaby_workbook_v0.62_ExampleSA_lender_lines_combined.xlsx"])
+
+
+@pytest.fixture(scope="session")
+def country_not_stated():
+    """D-157: Example S.A. v0.62; the lender of its only loan is not named and its country not stated."""
+    return run_of("cns", [FIXTURES / "FiLaby_workbook_v0.62_ExampleSA_country_not_stated.xlsx"])
+
+
+@pytest.fixture(scope="session")
+def largest_domestic():
+    """D-158: Ejemplo Logística with its domestic loan (P2, EUR 700 million) larger than the loan from abroad
+    (P1, EUR 500 million, C1 by name): L1 is domestic, the test covers L2."""
+    return run_of("ld", [FIXTURES / "FiLaby_fixture_EjemploLogistica_largest_loan_domestic.xlsx"])
+
+
+@pytest.fixture(scope="session")
 def loss():
     """Example S.A. v0.62 with a loss in 2025 (EPS < 0)."""
     return run_of("loss", [FIXTURES / "FiLaby_workbook_v0.62_ExampleSA_loss.xlsx"])

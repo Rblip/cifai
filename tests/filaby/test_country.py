@@ -18,8 +18,8 @@ def pct_in(text, share):
 
 def test_tested_share_and_outcomes(spain):
     text = page(spain)
-    m = re.search(r"The break-even stake test covers each company's largest group loan, together ([\d.]+%) of the "
-                  r"group loans by amount owed\.", text)
+    m = re.search(r"The break-even stake test covers each company's largest group loan from abroad \(or its largest "
+                  r"group loan where none is from abroad\), together ([\d.]+%) of the group loans by amount owed\.", text)
     assert m and pct_in(m.group(1), E["tested_share"])
     for key in ("above", "below", "not_known"):
         assert pct_in(text, E[key]), key
@@ -49,3 +49,29 @@ def test_outcome_sentence_wording(spain):
 
 def tables_of(spain):
     return [t for s in spain.doc("country-es")["sections"] for t in tables(s)]
+
+
+# ------------------------------------------------------------------ D-157: lender's country not stated
+
+def section1_rows(run, page_id):
+    return [r for t in tables(section_of(run.doc(page_id), "1 ")) for r in rows(t)]
+
+
+def section_of(doc, prefix):
+    return next(s for s in doc["sections"] if s["heading"].startswith(prefix))
+
+
+def test_country_not_stated_block(country_not_stated):
+    """D-157: a block of its own; tax reduced at home counted in full; tax collected 'not known'."""
+    r = section1_rows(country_not_stated, "country-es")
+    labels = [x[0] for x in r]
+    i = next(k for k, l in enumerate(labels) if l.startswith("Loans from group counterparties whose country is not stated"))
+    assert r[i + 1][0] == "Tax reduced in Spain by deducting the interest from taxable earnings"
+    assert r[i + 1][1:3] == ["-18.5", "-12.6%"]
+    assert r[i + 2][0] == "Tax collected by the group counterparty" and r[i + 2][1] == "not known"
+
+
+def test_country_not_stated_not_in_abroad_block(country_not_stated):
+    r = section1_rows(country_not_stated, "country-es")
+    abroad = [x for x in r if x[0].startswith("Loans from group counterparties abroad")]
+    assert abroad and abroad[0][1] == "none known"

@@ -234,3 +234,29 @@ def test_v062_single_loan_rows(sa062):
     labels = section1_labels(next(iter(sa062.docs.values())))
     assert "Group loans owed (L1), end of 2025" in labels
     assert "Group loans owed, end of 2025" not in labels and "Interest on group loans, a year" not in labels
+
+
+# ------------------------------------------------------------------ D-158: C1's loan is not L1
+
+def test_section2_covers_c1_when_largest_loan_is_domestic(largest_domestic):
+    doc = next(iter(largest_domestic.docs.values()))
+    assert [r[0] for r in rows(tables(section(doc, "2 "))[0])] == ["L2"]
+
+
+def test_section2_note_when_c1_is_not_l1(largest_domestic):
+    doc = next(iter(largest_domestic.docs.values()))
+    assert ("The test covers the largest loan from abroad, L2; the other group loan, L1, is not tested."
+            in norm(doc_text(doc)))
+
+
+# ------------------------------------------------------------------ D-157: lender's country not stated
+
+def test_country_not_stated_in_short(country_not_stated):
+    doc = next(iter(country_not_stated.docs.values()))
+    assert "the name and country of L1's group counterparty" in in_short(doc)
+
+
+def test_country_not_stated_section2_not_known(country_not_stated):
+    doc = next(iter(country_not_stated.docs.values()))
+    row = rows(tables(section(doc, "2 "))[0])[0]
+    assert row[0] == "L1" and row[-1].lower() == "not known"
