@@ -531,7 +531,14 @@ def company_web_document(c, document):
              _block("note", "Per euro of earnings: the amount per share divided by earnings per share (EPS).")])]
 
     method = layout["stake_method"].replace(" The test is explained in detail at [web address].","")
-    stake_blocks = [_block("paragraph",method)]
+    all_loans = [p for p in c["positions"] if p["direction"] == "loan"]
+    loans = [p for p in all_loans if p.get("is_c1")]
+    non_c1_loan_labels = [labels[p["id"]] for p in all_loans if not p.get("is_c1")]
+    note_text = ""
+    if non_c1_loan_labels:
+        loan_str = ", ".join(non_c1_loan_labels)
+        note_text = f"The test covers the largest loan; the other group loan, {loan_str}, is listed in the appendix."
+    stake_blocks = [_block("paragraph",method + (" " + note_text if note_text else ""))]
     stake_headers = ["Group loan","Group's stake in the borrowing company","Per 100 of interest: tax saved by the borrowing company",
                      "Per 100 of interest: tax paid by the group counterparty","Break-even group stake","Does it lower the group's tax?"]
     stake_footnote = "Break-even group stake equals the group’s share of the counterparty tax divided by the tax saved by the borrower, both per 100 of interest."

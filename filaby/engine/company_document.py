@@ -323,7 +323,9 @@ def company_document(c, statement=None):
         [str(year), "Per share", f"Per {cur} 1 of earnings", "Basis"], assessment, [40, 13, 14, 33])],
         notes=a_notes)]
 
-    loans = [p for p in c["positions"] if p["direction"] == "loan"]
+    all_loans = [p for p in c["positions"] if p["direction"] == "loan"]
+    loans = [p for p in all_loans if p.get("is_c1")]
+    non_c1_loan_labels = [labels[p["id"]] for p in all_loans if not p.get("is_c1")]
     stake_rows, assumptions = [], []
     for p in sorted(loans, key=lambda p: labels[p["id"]]):
         label = labels[p["id"]]
@@ -343,9 +345,13 @@ def company_document(c, statement=None):
     if loans:
         assumptions.insert(0, "The break-even stake equals the group's share of the counterparty's tax on "
                            "the interest, divided by the tax the borrowing company saves on that interest.")
+    note_text = ""
+    if non_c1_loan_labels:
+        loan_str = ", ".join(non_c1_loan_labels)
+        note_text = f"The test covers the largest loan; the other group loan, {loan_str}, is listed in the appendix."
     sections.append(dict(heading="2   The break-even stake test",
         paragraphs=["The loan lowers the group's tax when its ownership stake in the borrower exceeds the "
-                    "break-even stake. The table shows the estimated tax per 100 of annual interest."
+                    "break-even stake. The table shows the estimated tax per 100 of annual interest. " + note_text
                     if loans else "The workbook records no loans from group counterparties."],
         tables=[table(["Loan", "Group's stake", "Tax saved by borrower per 100", "Tax paid by counterparty per 100",
                        "Break-even group stake", "Lowers group tax?"], stake_rows, [7, 13, 21, 21, 24, 14])] if loans else [],

@@ -3,10 +3,6 @@
 # in the same commit. Never add a line to silence a test that used to pass.
 # Work through the groups in order; one group per commit.
 
-# 2. Section 2: only L1 is tested (D-152)
-test_company_document.py::test_section2_tests_only_l1[logistica]
-test_company_document.py::test_section2_note_names_untested_loan
-
 # 3. Section 1: rows as in the reference documents (total and "of which L1" only with more than one loan)
 test_company_document.py::test_section1_rows[example]
 test_company_document.py::test_section1_rows[envases]
