@@ -269,7 +269,7 @@ function home() {
   const docs = allDocuments();
   const source = selected === "example" ? "Spain · three fictional company workbooks" : datasets[selected];
   const body = element("div","hero-text",element("div","eyebrow",source + (report?.year ? " / " + report.year : "")),
-    element("h1","","FiLaby"),element("p","","Loans, deposits and tax across company groups."));
+    element("h1","","Fiscal Labyrinths"),element("p","","Loans, deposits and tax across company groups."));
   if (selected !== "custom") {
     const choose = link(pages ? "Use my workbooks" : "Upload workbooks",myWorkbookURL(),"button primary");
     if (pages) choose.addEventListener("click",event => {

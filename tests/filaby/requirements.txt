@@ -1,6 +1,0 @@
-# Same versions as the browser runtime (filaby/runtime/manifest.json), so that a local build,
-# the CI check and the site produce identical files.
-openpyxl==3.1.5
-reportlab==4.4.9
-pytest>=8
-pyflakes>=3
