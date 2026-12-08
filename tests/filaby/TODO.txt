@@ -10,9 +10,6 @@
 # 7. Validity screen: "n.a." in the value-from-growth row (D-153)
 
 # 8. "Unavailable" replaced by not found / n.a. (point 5)
-test_company_document.py::test_no_unavailable[example]
-test_company_document.py::test_no_unavailable[envases]
-test_company_document.py::test_no_unavailable[logistica]
 
 # 9. Country page wording (reference spain_page_body.tex)
 test_country.py::test_funding_row_label

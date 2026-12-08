@@ -130,7 +130,7 @@ class _Evidence:
     def source(self, fields):
         return refs([self.record(*f) for f in fields])
 
-    def unavailable(self, reason, causes, text="Unavailable"):
+    def unavailable(self, reason, causes, text="not found"):
         details = []
         for r in causes:
             where = r["sheet"] + ("!" + r["cell"] if r.get("cell") else " / " + r["field"])
