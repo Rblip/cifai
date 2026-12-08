@@ -345,7 +345,8 @@ def company_web_document(c, document):
         years = [c["annual"][y].get("S") for y in (year-2,year-1,year)]
         if all(x is not None for x in years) and years[2] != years[1] and years[2] > years[1]:
             # There was a rise in group loans, check if purpose is not found
-            if not any(purpose.get("value") for purpose in c["purposes"].values()):
+            valid_purposes = [p for p in c["purposes"].values() if p.get("value") and str(p["value"]).lower() not in ("none stated", "not_found", "")]
+            if not valid_purposes:
                 not_found_items.append("a stated purpose of the loans")
     # Check if terms (ending_early, sale) were not found for L1
     if loans:
@@ -717,11 +718,27 @@ def company_web_document(c, document):
         # Process purpose strings: strip "Purpose: " prefix
         purpose_strings = [s.replace("Purpose: ", "") if s.startswith("Purpose: ") else s for s in purpose_strings]
         
+        # Sort year strings by year in descending order and fix capitalization
+        import re
+        def get_year(s):
+            match = re.search(r'as the rise of (\d{4})', s)
+            return int(match.group(1)) if match else 0
+        
+        year_strings_sorted = sorted(year_strings, key=get_year, reverse=True)
+        # Fix capitalization: first starts with "In", rest with "in"
+        for i, s in enumerate(year_strings_sorted):
+            if s.startswith("in "):
+                if i == 0:
+                    year_strings_sorted[i] = "In " + s[3:]
+            elif s.startswith("In "):
+                if i > 0:
+                    year_strings_sorted[i] = "in " + s[3:]
+        
         # Join purpose strings with space, year sentences with semicolon
         joined_purposes = " ".join(purpose_strings) if purpose_strings else ""
         # Add period only to the last year string
-        if year_strings:
-            year_strings_with_period = year_strings[:-1] + [year_strings[-1] if year_strings[-1].endswith('.') else year_strings[-1] + '.']
+        if year_strings_sorted:
+            year_strings_with_period = year_strings_sorted[:-1] + [year_strings_sorted[-1] if year_strings_sorted[-1].endswith('.') else year_strings_sorted[-1] + '.']
             joined_years = "; ".join(year_strings_with_period) if year_strings_with_period else ""
         else:
             joined_years = ""
@@ -742,18 +759,21 @@ def company_web_document(c, document):
         else:
             section3.append(_block("paragraph",e.unavailable("The workbook gives no company statement explaining the purpose of the funding.",
                                 [e.ref("Entities","stated_purpose","B16:B19")],"Purpose stated by the company. None found.")))
-        section3.append(_block("paragraph","Purpose stated by the company. " + joined))
     else:
         section3.append(_block("paragraph",e.unavailable("The workbook gives no company statement explaining the purpose of the funding.",
                             [e.ref("Entities","stated_purpose","B16:B19")],"Purpose stated by the company. None found.")))
     # D-153: Terms paragraph - state what is found, then "Not found: ..." for missing terms
     terms_found = []
     terms_not_found = []
+    # Use "it" instead of label if there's only one main position
+    use_it = len(main) == 1
+    label_it = "it" if use_it else labels.get(main[0]["id"]) if main else "it"
+    
     for p in ordered(main):
         # Maturity
         maturity = p["terms"].get("maturity") or {}
         if maturity.get("value") not in (None, "", "NOT_FOUND"):
-            terms_found.append(f"{labels[p['id']]}: maturity or notice: {maturity.get('value')}")
+            terms_found.append(f"{labels[p['id']]} is {maturity.get('value')}")
         else:
             terms_not_found.append(f"the maturity of {labels[p['id']]}")
         # Early repayment
@@ -761,17 +781,20 @@ def company_web_document(c, document):
         if early.get("value") not in (None, "", "NOT_FOUND"):
             terms_found.append(f"{labels[p['id']]}: early repayment or withdrawal: {early.get('value')}")
         else:
-            terms_not_found.append(f"whether {labels[p['id']]} can be ended early")
+            terms_not_found.append(f"whether {label_it} can be ended early")
         # Sale/change of control
         sale = p["terms"].get("sale") or {}
         if sale.get("value") not in (None, "", "NOT_FOUND"):
             terms_found.append(f"{labels[p['id']]}: change of control: {sale.get('value')}")
         else:
             parent_name = c.get("parent") or "the parent"
-            terms_not_found.append(f"what happens to {labels[p['id']]} if {parent_name} sells its stake")
+            terms_not_found.append(f"what happens to {label_it} if {parent_name} sells its stake")
     
     # Build terms paragraph
     if terms_found and terms_not_found:
+        # Add "and" before the last not found item
+        if len(terms_not_found) > 1:
+            terms_not_found[-1] = "and " + terms_not_found[-1]
         terms_text = "Maturity and other terms. " + "; ".join(terms_found) + ". Not found: " + ", ".join(terms_not_found) + "."
     elif terms_found:
         terms_text = "Maturity and other terms. " + "; ".join(terms_found) + "."

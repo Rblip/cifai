@@ -178,12 +178,10 @@ def company_document(c, statement=None):
     
     # D-153: Add "Not found in..." sentence if applicable
     not_found_items = []
-    # Check if purpose was not found AND there was a rise in group loans
-    if any(p["direction"] == "loan" for p in c["positions"]):
-        if now["S"] is not None and c["annual"][2024]["S"] is not None and now["S"] > c["annual"][2024]["S"]:
-            # There was a rise in group loans, check if purpose is not found
-            if not any(purpose.get("value") for purpose in c["purposes"].values()):
-                not_found_items.append("a stated purpose of the loans")
+    # Check if purpose was not found (none stated, NOT_FOUND, or empty)
+    valid_purposes = [p for p in c["purposes"].values() if p.get("value") and str(p["value"]).lower() not in ("none stated", "not_found", "")]
+    if not valid_purposes:
+        not_found_items.append("a stated purpose of the loans")
     # Check if terms (ending_early, sale) were not found for L1
     if main:
         l1 = [p for p in main if p["direction"] == "loan"]
@@ -420,6 +418,22 @@ def company_document(c, statement=None):
     details = []
     for y, purpose in c["purposes"].items():
         if purpose.get("value") and str(purpose["value"]).lower() not in ("none stated","not_found"):
+            # Check if there's a rise
+            prev_annual = c["annual"].get(y-1)
+            curr_annual = c["annual"].get(y)
+            if prev_annual and curr_annual and prev_annual.get("S") is not None and curr_annual.get("S") is not None:
+                rise = curr_annual["S"] - prev_annual["S"]
+                if rise > 0:
+                    amount = millions(rise)
+                    loans = [p for p in c["positions"] if p["direction"] == "loan"]
+                    if loans:
+                        main_loan = max(loans, key=lambda p: p["balance"].get(2025) or 0)
+                        loan_label = labels.get(main_loan["id"], main_loan["id"])
+                        quote_val = purpose.get("quote", "")
+                        ref = refs([purpose])
+                        details.append(f'Purpose: The increase of {loan_label} in {y}, {amount}: "{quote_val}" ({ref}).')
+                        continue
+            # If no rise or no loan, use the value field
             phrase = term(purpose)
             if purpose.get("quote"):
                 phrase += f' (“{purpose["quote"]}”)'
@@ -473,6 +487,25 @@ def company_document(c, statement=None):
         value = purpose.get("value")
         # A purpose of "none stated", NOT_FOUND, or empty is no purpose
         if value and value not in ("none stated", "NOT_FOUND"):
+            # Check if there's a rise in group loans in this year
+            prev_annual = c["annual"].get(y-1)
+            curr_annual = c["annual"].get(y)
+            if prev_annual and curr_annual and prev_annual.get("S") is not None and curr_annual.get("S") is not None:
+                rise = curr_annual["S"] - prev_annual["S"]
+                if rise > 0:
+                    # Format purpose with loan label and amount
+                    amount = millions(rise)
+                    # Get the largest loan label
+                    loans = [p for p in c["positions"] if p["direction"] == "loan"]
+                    if loans:
+                        main_loan = max(loans, key=lambda p: p["balance"].get(2025) or 0)
+                        loan_label = labels.get(main_loan["id"], main_loan["id"])
+                        quote = purpose.get("quote", "")
+                        ref = refs([purpose])
+                        purpose_text = f"The increase of {loan_label} in {y}, {amount}: \"{quote}\" {ref}."
+                        purpose_texts.append(purpose_text)
+                        continue
+            # If no rise or no loan, use the value field
             purpose_texts.append(f"{value}. {refs([purpose])}")
     if purpose_texts:
         section3_paragraphs.append("Purpose stated by the company. " + " ".join(purpose_texts))
@@ -481,11 +514,15 @@ def company_document(c, statement=None):
     # D-153: Terms paragraph - state what is found, then "Not found: ..." for missing terms
     terms_found = []
     terms_not_found = []
+    # Use "it" instead of label if there's only one main position
+    use_it = len(main) == 1
+    label_it = "it" if use_it else labels.get(main[0]["id"]) if main else "it"
+    
     for p in main:
         # Maturity
         maturity = p["terms"].get("maturity") or {}
         if maturity.get("value") not in (None, "", "NOT_FOUND"):
-            terms_found.append(f"{labels[p['id']]}: maturity or notice: {term(maturity)}")
+            terms_found.append(f"{labels[p['id']]} is {term(maturity)}")
         else:
             terms_not_found.append(f"the maturity of {labels[p['id']]}")
         # Early repayment
@@ -493,17 +530,20 @@ def company_document(c, statement=None):
         if early.get("value") not in (None, "", "NOT_FOUND"):
             terms_found.append(f"{labels[p['id']]}: early repayment or withdrawal: {term(early)}")
         else:
-            terms_not_found.append(f"whether {labels[p['id']]} can be ended early")
+            terms_not_found.append(f"whether {label_it} can be ended early")
         # Sale/change of control
         sale = p["terms"].get("sale") or {}
         if sale.get("value") not in (None, "", "NOT_FOUND"):
             terms_found.append(f"{labels[p['id']]}: change of control: {term(sale)}")
         else:
             parent_name = c.get("parent") or "the parent"
-            terms_not_found.append(f"what happens to {labels[p['id']]} if {parent_name} sells its stake")
+            terms_not_found.append(f"what happens to {label_it} if {parent_name} sells its stake")
     
     # Build terms paragraph
     if terms_found and terms_not_found:
+        # Add "and" before the last not found item
+        if len(terms_not_found) > 1:
+            terms_not_found[-1] = "and " + terms_not_found[-1]
         terms_text = "Maturity and other terms. " + "; ".join(terms_found) + ". Not found: " + ", ".join(terms_not_found) + "."
     elif terms_found:
         terms_text = "Maturity and other terms. " + "; ".join(terms_found) + "."
