@@ -7,6 +7,7 @@ Output is structured text and tables. Missing results retain the relevant source
 from copy import deepcopy
 
 from company import bounds, divide, scenarios, total
+from country import code
 from web_reference_layout import apply_layout, report_layout
 from company_document import COUNTRY_NAMES, fmt, pct, rank_positions, refs
 
@@ -356,6 +357,9 @@ def company_web_document(c, document):
         if l1.get("terms", {}).get("sale", {}).get("value") == "NOT_FOUND":
             parent_name = c.get("parent") or "the parent"
             not_found_items.append(f"what happens to L1 if {parent_name} sells its stake")
+        # D-157: Check if lender's country is not stated
+        if not code(l1.get("country")):
+            not_found_items.append("the name and country of L1's group counterparty")
     if not_found_items:
         not_found_sentence = f"Not found in the annual reports 2022–2025 and the company's announcements: " + "; ".join(not_found_items) + "."
         short.append(not_found_sentence)
@@ -582,8 +586,11 @@ def company_web_document(c, document):
                                             uncertain or [e.ref("Parameters","break_even",position=p["id"],category="method")],
                                             "Not known")
                 else:
+                    # D-157: If lender's country is not stated, use "Not known"
+                    text = "Not known" if not code(p.get("country")) else "not found"
                     outcome = e.unavailable("The actual stake cannot be compared with a supported break-even stake",
-                        lcauses+tcauses+([e.value_ref("stake")] if stake is None else []) or [e.ref("Parameters","break_even",position=p["id"],category="method")])
+                        lcauses+tcauses+([e.value_ref("stake")] if stake is None else []) or [e.ref("Parameters","break_even",position=p["id"],category="method")],
+                        text)
             stake_rows.append([labels[p["id"]],show(stake,pct,"The group’s stake in the borrower is unavailable",[e.value_ref("stake")]),
                                show(tax,lambda x:fmt(x,2,100,True),"The domestic tax saved per 100 of interest is unavailable",tcauses),
                                show(p.get("lender_tax"),lambda x:fmt(x,2,100,True),"The lender's country or applicable tax rate is unresolved",lcauses),th,outcome])

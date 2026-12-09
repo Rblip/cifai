@@ -277,17 +277,50 @@ def location_cell(d, direction):
             return detail(names, "Only identified foreign counterparties are listed. The location of other positions is unresolved.",
                           refs, trace_only=True, trace_role="partial")
         return names
+    # D-157: If there are no foreign counterparties, check if there are loans whose country is not stated
+    if direction == "loan":
+        unknown_loans = [(c,p) for c,p,_ in entries(d,"loan") if not code(p.get("country"))
+                         and _booking(p,d["country"]) == d["country"]]
+        if unknown_loans and not e["countries"]:
+            return "none known"
     return detail("None identified", "No foreign counterparty has been confirmed for a position booked in this country.", refs) if refs else "None"
 
 
 def tax_table(d, loan_amounts):
     rows = []
+    # D-157: Check for loans whose country is not stated
+    unknown_loans = [(c,p) for c,p,_ in entries(d,"loan") if not code(p.get("country"))
+                     and _booking(p,d["country"]) == d["country"]]
+    has_unknown_loans = len(unknown_loans) > 0
+    loan_countries = d["effects"]["loan"]["countries"]
+    has_abroad_loans = len(loan_countries) > 0
+    
     for k,title,home,abroad in (("loan",LOANS, f"Tax reduced in {d['name']} by deducting the interest from taxable earnings",
                                  "Tax collected abroad on the same interest"),
                                 ("deposit",DEPOSITS, f"Tax collected in {d['name']} on the interest earned",
                                  "Tax reduced abroad by deducting the same interest")):
-        rows.extend([[title, "", ""],
-                     [COUNTERPARTIES, location_cell(d,k), ""]])
+        # D-157: If there are no loans from abroad but there are unknown loans, mark abroad as "none known"
+        title_suffix = ""
+        if k == "loan" and not has_abroad_loans and has_unknown_loans:
+            title_suffix = "none known"
+        rows.extend([[title, title_suffix, ""]])
+        # D-157: If there are loans whose country is not stated, add a block for them
+        if k == "loan" and has_unknown_loans:
+            rows.append(["Loans from group counterparties whose country is not stated", "", ""])
+            # For loans with unknown country, tax reduced at home is counted in full
+            # Tax collected by the group counterparty is "not known"
+            # Sum up home_tax_reduction for all unknown loans
+            total_home_tax = sum(p.get("home_tax_reduction", 0) or 0 for c,p in unknown_loans)
+            if total_home_tax != 0 and d.get("tax_paid") and d["tax_paid"] > 0:
+                # Amount in million, negative (reduction)
+                amount_val = -total_home_tax / 1000
+                # Percentage
+                pct_val = -total_home_tax / d["tax_paid"] * 100
+                rows.append([home, span(amount_val, 1, 1, "", signed=True), span(pct_val, 1, 1, "%", signed=True)])
+            else:
+                rows.append([home, "not available", ""])
+            rows.append(["Tax collected by the group counterparty", "not known", ""])
+        rows.append([COUNTERPARTIES, location_cell(d,k), ""])
         for side, label in (("home",home), ("abroad",abroad), ("net","Net effect across all countries")):
             amount = loan_amounts[side] if k == "loan" and side in loan_amounts else effect_cell(d,k,side)
             rows.append([label, amount, effect_cell(d,k,side,True)])

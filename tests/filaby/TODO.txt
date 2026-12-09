@@ -22,10 +22,6 @@
 # 11. D-157: a loan whose lender's country is not stated. Country page, section 1: a block of its own (tax
 #     reduced at home in full; tax collected "not known"); the abroad block reads "none known" if empty.
 #     Company document: "not known" in section 2; In short names "the name and country of L1's group counterparty".
-test_country.py::test_country_not_stated_block
-test_country.py::test_country_not_stated_not_in_abroad_block
-test_company_document.py::test_country_not_stated_in_short
-test_company_document.py::test_country_not_stated_section2_not_known
 
 # 12. D-158: wording of C1. Section 2 note when C1's loan is not L1; country page sentence "largest group loan
 #     from abroad (or its largest group loan where none is from abroad)". The sentence's target changed, so the
