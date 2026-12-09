@@ -23,3 +23,52 @@
 #     reduced at home in full; tax collected "not known"); the abroad block reads "none known" if empty.
 #     Company document: "not known" in section 2; In short names "the name and country of L1's group counterparty".
 
+
+# ---- Added 9 December 2026 (course team): decisions D-159 and D-160 of the method specification.
+# ---- One group per commit, in order.
+
+# 14. D-159: interest estimated from a stated rate. A weighted average rate counts; where a rate is stated
+#     before and after interest rate swaps, use the rate before swaps. Name the rate used on the page.
+test_numbers.py::test_result[rate_before_swaps-B4]
+test_numbers.py::test_result[rate_before_swaps-D1]
+test_gaps.py::test_rate_before_swaps_interest_estimated
+
+# 15. D-160: a position that does not exist at the end of 2025 (amount 0, or NOT_FOUND noted "amount 0") is
+#     not listed, not counted, and does not make totals unknown. Section 1 with one deposit as in the
+#     reference documents ("Deposits with group counterparties (D1)", "Interest earned on D1", ...).
+test_gaps.py::test_ended_position_not_listed
+test_gaps.py::test_section1_rows_with_one_deposit
+test_gaps.py::test_no_unavailable[company-deposits_gaps]
+
+# 16. D-160: country page and overview. "none known" stands alone (with "(1 company)" on the next block);
+#     no deposit figures without deposits; a total that includes a figure not known is "not known";
+#     never "Unavailable", "None" or a placeholder in an amount.
+test_gaps.py::test_none_known_stands_alone
+test_gaps.py::test_no_deposit_block_figures_without_deposits
+test_gaps.py::test_deposit_without_interest_is_not_known
+test_gaps.py::test_no_unavailable[country-country_not_stated]
+test_gaps.py::test_no_unavailable[country-c1_smaller]
+test_gaps.py::test_no_unavailable[country-rate_before_swaps]
+test_gaps.py::test_no_unavailable[country-cns_rate]
+test_gaps.py::test_no_unavailable[country-deposits_gaps]
+test_gaps.py::test_no_unavailable[overview-country_not_stated]
+test_gaps.py::test_no_unavailable[overview-c1_smaller]
+test_gaps.py::test_no_unavailable[overview-rate_before_swaps]
+test_gaps.py::test_no_unavailable[overview-cns_rate]
+test_gaps.py::test_no_unavailable[overview-deposits_gaps]
+test_gaps.py::test_no_placeholder_in_amounts[sa062]
+test_gaps.py::test_no_placeholder_in_amounts[lender_combined]
+test_gaps.py::test_no_placeholder_in_amounts[country_not_stated]
+test_gaps.py::test_no_placeholder_in_amounts[largest_domestic]
+test_gaps.py::test_no_placeholder_in_amounts[loss]
+test_gaps.py::test_no_placeholder_in_amounts[c1_not_named]
+test_gaps.py::test_no_placeholder_in_amounts[c1_smaller]
+test_gaps.py::test_no_placeholder_in_amounts[rate_before_swaps]
+test_gaps.py::test_no_placeholder_in_amounts[cns_rate]
+test_gaps.py::test_no_placeholder_in_amounts[deposits_gaps]
+
+# 17. D-162: "About this document" names the loan tested: "section 2, the break-even stake test for the largest
+#     loan from abroad (or the largest loan, if none is from abroad);" (replaces "for that loan").
+test_company_document.py::test_about_this_document[example]
+test_company_document.py::test_about_this_document[envases]
+test_company_document.py::test_about_this_document[logistica]

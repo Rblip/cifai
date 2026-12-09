@@ -139,6 +139,26 @@ def largest_domestic():
 
 
 @pytest.fixture(scope="session")
+def rate_before_swaps():
+    """D-159: Example S.A. v0.62; interest not reported; Terms states a weighted average rate before and after
+    interest rate swaps."""
+    return run_of("rbs", [FIXTURES / "FiLaby_workbook_v0.62_ExampleSA_rate_before_swaps.xlsx"])
+
+
+@pytest.fixture(scope="session")
+def cns_rate():
+    """D-157 with D-159: lender not named, country not stated, interest not reported, fixed rate stated."""
+    return run_of("cnsr", [FIXTURES / "FiLaby_workbook_v0.62_ExampleSA_country_not_stated_rate.xlsx"])
+
+
+@pytest.fixture(scope="session")
+def deposits_gaps():
+    """D-160: Example S.A. v0.62 with a deposit in France whose interest is not reported (P2) and a loan to the
+    parent repaid in 2023 (P3: "amount 0" in 2023 to 2025)."""
+    return run_of("dg", [FIXTURES / "FiLaby_workbook_v0.62_ExampleSA_deposits_gaps.xlsx"])
+
+
+@pytest.fixture(scope="session")
 def loss():
     """Example S.A. v0.62 with a loss in 2025 (EPS < 0)."""
     return run_of("loss", [FIXTURES / "FiLaby_workbook_v0.62_ExampleSA_loss.xlsx"])

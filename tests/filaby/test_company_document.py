@@ -29,7 +29,8 @@ def section1_labels(doc):
 def test_about_this_document(spain, name):
     text = norm(doc_text(spain.doc(name)))
     assert ("Section 1 reports the company's own figures beside its largest loan from and its largest deposit "
-            "with a group counterparty; section 2, the break-even stake test for that loan; section 3, the terms "
+            "with a group counterparty; section 2, the break-even stake test for the largest loan from abroad (or "
+            "the largest loan, if none is from abroad); section 3, the terms "
             "and sources of both; section 4, any information the company wants to add; the appendix, the other "
             "loans and deposits and the company figures used, with their sources.") in text
 

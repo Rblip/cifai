@@ -1,5 +1,5 @@
 {
-  "_about": "Target results (method specification, decisions D-150 to D-155; course calculator v1.1.1). Amounts in thousands of the reporting currency; rates and shares as decimals. A pair [low, high] is a range. Tolerance: 0.5 in the last digit shown. Updated 8 December 2026 for D-137 (c1_smaller), D-156, D-157, D-158.",
+  "_about": "Target results (method specification, decisions D-150 to D-155; course calculator v1.1.1). Amounts in thousands of the reporting currency; rates and shares as decimals. A pair [low, high] is a range. Tolerance: 0.5 in the last digit shown. Updated 8 December 2026 for D-137 (c1_smaller), D-156, D-157, D-158. Updated 9 December 2026 for D-159, D-160.",
   "results": {
     "sa062": {
       "company": "Example S.A. (invented)",
@@ -93,6 +93,24 @@
         1656.25
       ],
       "D1": 7562.5
+    },
+    "rate_before_swaps": {
+      "company": "Example S.A. (invented)",
+      "B1": 0.24,
+      "B4": 4440,
+      "D1": 18500
+    },
+    "cns_rate": {
+      "company": "Example S.A. (invented)",
+      "B1": null,
+      "B4": null,
+      "D1": 18500
+    },
+    "deposits_gaps": {
+      "company": "Example S.A. (invented)",
+      "B1": 0.24,
+      "B4": 4440,
+      "D1": 18500
     }
   },
   "country_es": {
