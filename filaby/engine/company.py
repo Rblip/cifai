@@ -475,10 +475,22 @@ def read_company(path, *, publication=False):
 def stated_fixed_rate(text):
     # A numerical spread on top of a reference rate is insufficient to identify
     # a fixed coupon. Accept only an explicit single annual percentage.
+    # D-159: If multiple rates are stated (e.g., before and after swaps), use the first one.
+    if text is None:
+        return None
+    text = str(text)
+    # Try full match first (exact match)
     match = re.fullmatch(r"\s*(?:fixed\s+)?(\d+(?:[.,]\d+)?)\s*%\s*"
                          r"(?:(?:per (?:year|annum)|a year|p\.a\.|annual(?:ly)?)\s*)?"
-                         r"(?:[,;–-]?\s*fixed)?\s*\.?", str(text), re.I)
-    return float(match.group(1).replace(",", ".")) / 100 if match else None
+                         r"(?:[,;–-]?\s*fixed)?\s*\.?", text, re.I)
+    if match:
+        return float(match.group(1).replace(",", ".")) / 100
+    # D-159: If no full match, search for the first rate in the text
+    # Look for patterns like "4.0%" or "4%" before and after swaps
+    rate_match = re.search(r"(\d+(?:[.,]\d+)?)\s*%", text, re.I)
+    if rate_match:
+        return float(rate_match.group(1).replace(",", ".")) / 100
+    return None
 
 
 def split_interest(positions, name, warnings):

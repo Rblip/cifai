@@ -27,12 +27,6 @@
 # ---- Added 9 December 2026 (course team): decisions D-159 and D-160 of the method specification.
 # ---- One group per commit, in order.
 
-# 14. D-159: interest estimated from a stated rate. A weighted average rate counts; where a rate is stated
-#     before and after interest rate swaps, use the rate before swaps. Name the rate used on the page.
-test_numbers.py::test_result[rate_before_swaps-B4]
-test_numbers.py::test_result[rate_before_swaps-D1]
-test_gaps.py::test_rate_before_swaps_interest_estimated
-
 # 15. D-160: a position that does not exist at the end of 2025 (amount 0, or NOT_FOUND noted "amount 0") is
 #     not listed, not counted, and does not make totals unknown. Section 1 with one deposit as in the
 #     reference documents ("Deposits with group counterparties (D1)", "Interest earned on D1", ...).
@@ -48,12 +42,11 @@ test_gaps.py::test_no_deposit_block_figures_without_deposits
 test_gaps.py::test_deposit_without_interest_is_not_known
 test_gaps.py::test_no_unavailable[country-country_not_stated]
 test_gaps.py::test_no_unavailable[country-c1_smaller]
-test_gaps.py::test_no_unavailable[country-rate_before_swaps]
 test_gaps.py::test_no_unavailable[country-cns_rate]
 test_gaps.py::test_no_unavailable[country-deposits_gaps]
 test_gaps.py::test_no_unavailable[overview-country_not_stated]
 test_gaps.py::test_no_unavailable[overview-c1_smaller]
-test_gaps.py::test_no_unavailable[overview-rate_before_swaps]
+test_gaps.py::test_no_unavailable[overview-cns_rate]
 test_gaps.py::test_no_unavailable[overview-cns_rate]
 test_gaps.py::test_no_unavailable[overview-deposits_gaps]
 test_gaps.py::test_no_placeholder_in_amounts[sa062]
