@@ -79,13 +79,24 @@ def table(headers, rows, widths, caption=""):
 
 # 2. Assign one published ID per counterparty and direction. D-153: Main positions = 
 # the largest loan and the largest deposit (by year-end 2025 amount). All others go to the appendix.
+# D-160: Positions that do not exist at the end of 2025 (amount 0, or NOT_FOUND noted "amount 0")
+# are not listed, not counted, and do not make totals unknown.
 def rank_positions(positions):
     def balance(p):
         return p["balance"].get(2025)
     
+    # D-160: Filter out positions that do not exist at the end of 2025
+    # (balance is 0, None, or NOT_FOUND noted "amount 0")
+    def position_exists(p):
+        bal = balance(p)
+        # Check if balance is None or 0
+        if bal is None or bal == 0:
+            return False
+        return True
+    
     # Separate loans and deposits
-    loans = [p for p in positions if p["direction"] == "loan"]
-    deposits = [p for p in positions if p["direction"] == "deposit"]
+    loans = [p for p in positions if p["direction"] == "loan" and position_exists(p)]
+    deposits = [p for p in positions if p["direction"] == "deposit" and position_exists(p)]
     
     # Sort each by 2025 balance descending
     loans_sorted = sorted(loans, key=lambda p: (balance(p) is None, -(balance(p) or 0), p["id"]))

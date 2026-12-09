@@ -131,7 +131,13 @@ class _Evidence:
     def source(self, fields):
         return refs([self.record(*f) for f in fields])
 
-    def unavailable(self, reason, causes, text="not found"):
+    def unavailable(self, reason, causes, text=None):
+        # D-160: Use "not known" if the reason indicates a value depends on missing data
+        if text is None:
+            if "depends on" in reason.lower():
+                text = "not known"
+            else:
+                text = "not found"
         details = []
         for r in causes:
             where = r["sheet"] + ("!" + r["cell"] if r.get("cell") else " / " + r["field"])
@@ -156,13 +162,15 @@ def company_web_document(c, document):
     if shares is not None and shares <= 0:
         shares = None
     main, smaller, labels = rank_positions(c["positions"])
+    # D-160: Only use positions that have labels (i.e., exist at end of 2025)
+    positions_with_labels = [p for p in c["positions"] if p["id"] in labels]
     ordered = lambda positions: sorted(positions, key=lambda p: (p["direction"] != "loan", labels[p["id"]]))
-    loans = ordered([p for p in c["positions"] if p["direction"] == "loan"])
-    deposits = ordered([p for p in c["positions"] if p["direction"] == "deposit"])
+    loans = ordered([p for p in positions_with_labels if p["direction"] == "loan"])
+    deposits = ordered([p for p in positions_with_labels if p["direction"] == "deposit"])
     money = lambda x: f"{cur} {fmt(x, 1, .001, True)} million"
     per = lambda x: scenarios(lambda a, b: a / b, x, shares)
-    def show(value, formatter, why, causes):
-        return formatter(value) if bounds(value) is not None else e.unavailable(why, causes)
+    def show(value, formatter, why, causes, text=None):
+        return formatter(value) if bounds(value) is not None else e.unavailable(why, causes, text)
     def add_missing(variables):
         return [e.value_ref(*v) for v in variables if e.val(*v) is None]
     share_causes = add_missing([("eps",year), ("net_income",year)])
@@ -429,8 +437,9 @@ def company_web_document(c, document):
     
     # D-153: Add total rows for group loans and deposits
     # Section 1 rows: total + of-which only with more than one position; single positions are listed individually
-    all_loans = [p for p in c["positions"] if p["direction"] == "loan"]
-    all_deposits = [p for p in c["positions"] if p["direction"] == "deposit"]
+    # D-160: Use only positions that exist at end of 2025
+    all_loans = [p for p in positions_with_labels if p["direction"] == "loan"]
+    all_deposits = [p for p in positions_with_labels if p["direction"] == "deposit"]
     
     if len(all_loans) > 1:
         # Multiple loans: show totals and of-which, not individual positions
@@ -496,7 +505,7 @@ def company_web_document(c, document):
             handled.update(members)
             continue
         handled.update(members)
-        grouped = ordered([x for x in c["positions"] if x["id"] in members])
+        grouped = ordered([x for x in positions_with_labels if x["id"] in members])
         for member in grouped:
             if member not in main:
                 continue
@@ -526,19 +535,25 @@ def company_web_document(c, document):
         if loan and len(members) > 1 and set(members) == {x["id"] for x in loans} and c["results"].get("D1") is not None:
             tax = c["results"]["D1"]
         why_tax = "Annual position interest and the applicable domestic tax rate are required"
-        tax_causes = (ic if amount is None else []) + (deduction_causes() if loan and c.get("tax_rate") is None else [])
-        if not loan and shared.get("tau_B") is None:
-            tax_causes.append(e.shared("tau_B"))
+        # D-160: If interest is not found, tax is "not known" (can be estimated but input is missing)
+        if amount is None:
+            tax_reason = "Tax depends on interest, which is not found"
+            tax_causes = ic
+        else:
+            tax_reason = why_tax
+            tax_causes = (deduction_causes() if loan and c.get("tax_rate") is None else [])
+            if not loan and shared.get("tau_B") is None:
+                tax_causes.append(e.shared("tau_B"))
         rate = c["tax_rate"] if loan else shared.get("tau_B")
         assess("Corporate income tax reduced by deducting that interest, a year" if loan else
                "Corporate income tax on that interest, a year",tax,
-               (f"Estimated at {pct(rate)}" + (f": {money(tax)}." if tax is not None else ".") if rate is not None else why_tax),why_tax,
-               tax_causes or ic)
+               (f"Estimated at {pct(rate)}" + (f": {money(tax)}." if tax is not None else ".") if rate is not None else why_tax),
+               tax_reason, tax_causes)
     assess("Dividends paid",e.val("dividends_paid"),local_source([e.record("dividends_paid")]),"Dividends paid are unavailable",[e.value_ref("dividends_paid")])
     leverage_deps = add_missing([("cash_end",year),("debt_external",year)])
     if now.get("EBITDA") is None:
         leverage_deps += add_missing([("ebitda",year),("ebit",year),("da",year)])
-    leverage_deps += [e.value_ref("pos_end",year,p["id"]) for p in c["positions"] if p["balance"].get(year) is None]
+    leverage_deps += [e.value_ref("pos_end",year,p["id"]) for p in positions_with_labels if p["balance"].get(year) is None]
     leverage = (f"net cash of {money(-now['NFD'])}" if now.get("NFD") is not None and now["NFD"]<0 else
                 show(now.get("ND/EBITDA"),lambda x: fmt(x,1)+" times EBITDA",
                      "Company net debt divided by EBITDA requires complete positions, cash, outside borrowings and positive EBITDA",
@@ -551,7 +566,7 @@ def company_web_document(c, document):
              _block("note", "Per euro of earnings: the amount per share divided by earnings per share (EPS).")])]
 
     method = layout["stake_method"].replace(" The test is explained in detail at [web address].","")
-    all_loans = [p for p in c["positions"] if p["direction"] == "loan"]
+    all_loans = [p for p in positions_with_labels if p["direction"] == "loan"]
     # Sort by balance descending to find L1 (the largest loan)
     all_loans_sorted = sorted(all_loans, key=lambda p: (p["balance"].get(2025) is None, -(p["balance"].get(2025) or 0), p["id"]))
     loans = [p for p in all_loans if p.get("is_c1")]
@@ -744,9 +759,9 @@ def company_web_document(c, document):
         section3.append(pos_table(main))
     else:
         section3.append(_block("paragraph","There are no recorded main group positions."))
-    if any(p["balance"].get(year) is None for p in c["positions"]):
+    if any(p["balance"].get(year) is None for p in positions_with_labels):
         section3.append(_block("note",e.unavailable("The assessment requires a closing balance for every position.",
-            [e.value_ref("pos_end",year,p["id"]) for p in c["positions"] if p["balance"].get(year) is None],
+            [e.value_ref("pos_end",year,p["id"]) for p in positions_with_labels if p["balance"].get(year) is None],
             "All recorded positions are shown because their share of gross closing balances cannot be calculated.")))
     else:
         section3.append(_block("note","Positions are ranked by gross year-end balances. Source IDs refer to the team’s source register."))
@@ -917,7 +932,7 @@ def company_web_document(c, document):
     appendix.append(_table(["Company figures","Value","Source"],figures))
     appendix.append(_block("note","Source identifiers refer to the documents listed in section 3 and the source register."))
     glossary = deepcopy(layout["glossary"])
-    if any("cash pool" in str(p.get("note") or "").casefold().replace("-"," ") for p in c["positions"]):
+    if any("cash pool" in str(p.get("note") or "").casefold().replace("-"," ") for p in positions_with_labels):
         at = next(i for i,run in enumerate(glossary["runs"]) if run["text"]=="Cost of equity:")
         glossary["runs"][at:at] = [dict(text="Cash pool:",style="italic"),
                                    dict(text=" spare cash of group companies, placed with one of them. ",style="plain")]
