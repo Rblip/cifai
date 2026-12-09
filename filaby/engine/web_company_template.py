@@ -552,12 +552,30 @@ def company_web_document(c, document):
 
     method = layout["stake_method"].replace(" The test is explained in detail at [web address].","")
     all_loans = [p for p in c["positions"] if p["direction"] == "loan"]
+    # Sort by balance descending to find L1 (the largest loan)
+    all_loans_sorted = sorted(all_loans, key=lambda p: (p["balance"].get(2025) is None, -(p["balance"].get(2025) or 0), p["id"]))
     loans = [p for p in all_loans if p.get("is_c1")]
     non_c1_loan_labels = [labels[p["id"]] for p in all_loans if not p.get("is_c1")]
     note_text = ""
+    # D-158: Check if C1 is not L1 (the largest loan)
     if non_c1_loan_labels:
-        loan_str = ", ".join(non_c1_loan_labels)
-        note_text = f"The test covers the largest loan; the other group loan, {loan_str}, is listed in the appendix."
+        # Check if C1 is not the first (largest) loan when sorted by balance
+        l1_is_c1 = all_loans_sorted[0].get("is_c1") if all_loans_sorted else False
+        if not l1_is_c1 and loans:
+            # C1 is not L1, so use D-158 wording
+            c1_label = labels[loans[0]["id"]]
+            non_c1_str = ", ".join(non_c1_loan_labels)
+            # Determine if C1 is from abroad
+            c1_country = loans[0].get("country")
+            home_country = c["country"]
+            c1_from_abroad = code(c1_country) != code(home_country) if c1_country else False
+            if c1_from_abroad:
+                note_text = f"The test covers the largest loan from abroad, {c1_label}; the other group loan, {non_c1_str}, is not tested."
+            else:
+                note_text = f"The test covers the largest loan; the other group loan, {non_c1_str}, is listed in the appendix."
+        else:
+            loan_str = ", ".join(non_c1_loan_labels)
+            note_text = f"The test covers the largest loan; the other group loan, {loan_str}, is listed in the appendix."
     stake_blocks = [_block("paragraph",method + (" " + note_text if note_text else ""))]
     stake_headers = ["Group loan","Group's stake in the borrowing company","Per 100 of interest: tax saved by the borrowing company",
                      "Per 100 of interest: tax paid by the group counterparty","Break-even group stake","Does it lower the group's tax?"]

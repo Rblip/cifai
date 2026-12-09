@@ -23,12 +23,6 @@
 #     reduced at home in full; tax collected "not known"); the abroad block reads "none known" if empty.
 #     Company document: "not known" in section 2; In short names "the name and country of L1's group counterparty".
 
-# 12. D-158: wording of C1. Section 2 note when C1's loan is not L1; country page sentence "largest group loan
-#     from abroad (or its largest group loan where none is from abroad)". The sentence's target changed, so the
-#     test that passed before is listed here until the wording follows.
-test_company_document.py::test_section2_note_when_c1_is_not_l1
-test_country.py::test_tested_share_and_outcomes
-
 # 13. D-137: a C1 in the home country without public accounts is treated like one abroad: tau_R from 0 to the
 #     statutory rate (not the home rate). The targets for c1_smaller changed (B1 0 to 1, B3 not known).
 test_numbers.py::test_result[c1_smaller-B1]
