@@ -18,8 +18,6 @@
 # 10. D-156: the lender's accounts combine lines. Interest income shown only with dividends and no financial
 #     debt: theta = 1. Participation income shown only with other income: tau_L from the minimum tax to the
 #     statutory rate. Otherwise: tau_R from 0 to the statutory rate.
-test_numbers.py::test_result[lender_combined-B1]
-test_numbers.py::test_result[lender_combined-B4]
 
 # 11. D-157: a loan whose lender's country is not stated. Country page, section 1: a block of its own (tax
 #     reduced at home in full; tax collected "not known"); the abroad block reads "none known" if empty.

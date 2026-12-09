@@ -87,9 +87,34 @@ def publication_parameters(annual, shared, val):
     paid_rate = divide(val("cp_tax",item="C1"),taxable)
     lender_rate = scenarios(max,paid_rate,shared.get("min_tax"))
     debt = scenarios(lambda a,b:(a+b)/2,val("cp_borrowing",2024,"C1"),val("cp_borrowing",2025,"C1"))
+    
+    # D-156: lender's accounts combine lines
+    cp_int_income_val = val("cp_int_income", item="C1")
+    cp_particip_val = val("cp_particip", item="C1")
+    has_financial_debt = debt is not None and (debt[0] > 0 if isinstance(debt, list) else debt > 0)
+    
+    if cp_int_income_val is None and not has_financial_debt:
+        # Interest income shown only with dividends and no financial debt: theta = 1
+        theta = 1
+    
+    if cp_particip_val is None:
+        # Participation income shown only with other income: tau_L from min_tax to statutory rate
+        # Otherwise: tau_R from 0 to statutory rate
+        min_tax = shared.get("min_tax")
+        statutory_rate = now.get("rC") or shared.get("tau_B")
+        if min_tax is not None and statutory_rate is not None:
+            tauL = [min(min_tax, statutory_rate), max(min_tax, statutory_rate)]
+            tauR = [0, statutory_rate]
+        else:
+            tauL = lender_rate
+            tauR = scenarios(lambda f,r:f*r,theta,lender_rate) if theta is not None else None
+    else:
+        tauL = lender_rate
+        tauR = scenarios(lambda f,r:f*r,theta,lender_rate) if theta is not None else None
+    
     return {"y":y,"r":cost,"PE·GROCO":scenarios(lambda e,r:1/e-1/r,y,cost),
             "GROCO":scenarios(lambda e,r:1-e/r,y,cost),"P":equity,"NFD25":now["NFD"],"rU":unlevered,
-            "theta":theta,"tauL":lender_rate,"tauR":scenarios(lambda f,r:f*r,theta,lender_rate),
+            "theta":theta,"tauL":tauL,"tauR":tauR,
             "rL":divide(expense,debt),"rX":now["rX"],"rC":now["rC"],"mm":shared.get("mm_rate"),
             "grpND":val("grp_nd_ebitda")}
 
@@ -525,6 +550,10 @@ def tax_positions(c, c1_name, c1_country, c1_owner, selected):
     c1_rows = [selected.get((v, "C1", 2025), {}) for v in
                ("cp_int_income", "cp_int_expense", "cp_pbt", "cp_particip", "cp_tax")]
     has_accounts = all(num(r.get("value")) is not None for r in c1_rows) and shared.get("min_tax") is not None
+    # D-156: check if lender's accounts combine lines (some C1 values exist but cp_int_income/cp_particip are NOT_FOUND)
+    has_c1_values = any(num(r.get("value")) is not None for r in c1_rows)
+    c1_int_particip_missing = (num(selected.get(("cp_int_income", "C1", 2025), {}).get("value")) is None and
+                                num(selected.get(("cp_particip", "C1", 2025), {}).get("value")) is None)
     register = {r["doc_id"]: r for r in c["sources"]}
     funding_documents = [register.get(r.get("doc_id"), {}) for r in c1_rows]
     loan_positions = [p for p in c["positions"] if p["direction"] == "loan"]
@@ -626,14 +655,32 @@ def tax_positions(c, c1_name, c1_country, c1_owner, selected):
                      has_funding_inputs=True, funding_from_lender_accounts=own_accounts)
         elif p["is_c1"]:
             # D-152: C1 loans without accounts should still be tested
+            # D-156: when lender's accounts combine lines, use different lender_tax
             # Use available information to estimate lender_tax
+            # D-156 applies when: has_c1_values is True, c1_int_particip_missing is True, and has_accounts is False
+            d156_applies = has_c1_values and c1_int_particip_missing and not has_accounts
+            
             if p["country"] == c["country"]:
                 # Domestic lender
-                p.update(lender_tax=bounds(shared.get("tau_B")), lender_tax_basis="home statutory rate assumed")
+                if d156_applies and param.get("tauL") is not None:
+                    # D-156: lender's accounts combine lines
+                    p.update(lender_tax=param["tauL"], lender_tax_basis="D-156: lender's accounts combine lines")
+                else:
+                    p.update(lender_tax=bounds(shared.get("tau_B")), lender_tax_basis="home statutory rate assumed")
             else:
                 # Foreign lender
                 country_rate = p["country_rate"]
-                if country_rate is not None:
+                if d156_applies and param.get("tauL") is not None:
+                    # D-156: lender's accounts combine lines
+                    # tauL = [min_tax, statutory_rate], use min_tax for low, country_rate for high
+                    min_tax = shared.get("min_tax")
+                    if min_tax is not None and country_rate is not None:
+                        p.update(lender_tax=[min_tax, country_rate], lender_tax_basis="D-156: lender's accounts combine lines")
+                    elif country_rate is not None:
+                        p.update(lender_tax=[0, country_rate], lender_tax_basis="counterparty country statutory rate")
+                    else:
+                        p["lender_tax_basis"] = "counterparty country rate unavailable"
+                elif country_rate is not None:
                     p.update(lender_tax=[0, country_rate], lender_tax_basis="counterparty country statutory rate")
                 else:
                     p["lender_tax_basis"] = "counterparty country rate unavailable"
