@@ -425,8 +425,9 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
                 continue
             e = company_effects[direction]
             # D-152: Only C1 loan positions are counted for tax effects
+            # D-160: Only positions that exist at the end of 2025 are listed
             is_tested = direction == "loan" and p.get("is_c1") or direction == "deposit"
-            if is_tested:
+            if is_tested and end is not None and end != 0:
                 effects[direction]["countries"].add(cp)
                 effects[direction]["firms"].add(c["name"])
             interest, adjusted, adjustment_note = _tax_interest(c, p)
@@ -567,7 +568,7 @@ def fmt(value, digits=1):
 def span(value, factor=1, digits=1, suffix="", signed=False):
     bounds = scaled(value, factor)
     if bounds is None:
-        return "Unavailable"
+        return "not known"
     rendered = []
     for endpoint in bounds:
         result = fmt(endpoint, digits)

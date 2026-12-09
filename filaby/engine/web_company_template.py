@@ -304,7 +304,8 @@ def company_web_document(c, document):
     parent_name = (c.get("parent") or "") + (f" ({parent_place})" if parent_place else "")
     # D-153: Add "About this document" text
     about_text = (f"Section 1 reports the company's own figures beside its largest loan from and its largest deposit with a group counterparty; "
-                 f"section 2, the break-even stake test for that loan; section 3, the terms and sources of both; "
+                 f"section 2, the break-even stake test for the largest loan from abroad (or the largest loan, if none is from abroad); "
+                 f"section 3, the terms and sources of both; "
                  f"section 4, any information the company wants to add; the appendix, the other loans and deposits and the company figures used, with their sources.")
     
     intro = [about_text, ""] + [f"Listed in {home}. " + (f"The parent is {parent_name}. " if c.get("parent") else "") +
