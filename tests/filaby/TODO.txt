@@ -23,7 +23,3 @@
 #     reduced at home in full; tax collected "not known"); the abroad block reads "none known" if empty.
 #     Company document: "not known" in section 2; In short names "the name and country of L1's group counterparty".
 
-# 13. D-137: a C1 in the home country without public accounts is treated like one abroad: tau_R from 0 to the
-#     statutory rate (not the home rate). The targets for c1_smaller changed (B1 0 to 1, B3 not known).
-test_numbers.py::test_result[c1_smaller-B1]
-test_numbers.py::test_result[c1_smaller-B3]

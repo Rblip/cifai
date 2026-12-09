@@ -656,20 +656,27 @@ def tax_positions(c, c1_name, c1_country, c1_owner, selected):
         elif p["is_c1"]:
             # D-152: C1 loans without accounts should still be tested
             # D-156: when lender's accounts combine lines, use different lender_tax
+            # D-137: a C1 in the home country without public accounts is treated like one abroad
             # Use available information to estimate lender_tax
             # D-156 applies when: has_c1_values is True, c1_int_particip_missing is True, and has_accounts is False
             d156_applies = has_c1_values and c1_int_particip_missing and not has_accounts
+            # D-137: treat domestic C1 without accounts like foreign
+            treat_as_foreign = not has_accounts
             
-            if p["country"] == c["country"]:
-                # Domestic lender
+            if p["country"] == c["country"] and not treat_as_foreign:
+                # Domestic lender with accounts
                 if d156_applies and param.get("tauL") is not None:
                     # D-156: lender's accounts combine lines
                     p.update(lender_tax=param["tauL"], lender_tax_basis="D-156: lender's accounts combine lines")
                 else:
                     p.update(lender_tax=bounds(shared.get("tau_B")), lender_tax_basis="home statutory rate assumed")
             else:
-                # Foreign lender
-                country_rate = p["country_rate"]
+                # Foreign lender or domestic C1 without accounts (D-137)
+                # For domestic C1 without accounts, use home statutory rate as country_rate
+                if p["country"] == c["country"] and treat_as_foreign:
+                    country_rate = shared.get("tau_B")
+                else:
+                    country_rate = p["country_rate"]
                 if d156_applies and param.get("tauL") is not None:
                     # D-156: lender's accounts combine lines
                     # tauL = [min_tax, statutory_rate], use min_tax for low, country_rate for high
