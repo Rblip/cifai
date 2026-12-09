@@ -3,28 +3,3 @@
 # in the same commit. Never add a line to silence a test that used to pass.
 # Work through the groups in order; one group per commit.
 
-# 5. Purpose paragraph and "Not found in ..." sentence (general rules, no company names)
-
-# 6. Appendix: per euro of earnings for other positions; one deduction row (D-154)
-
-# 7. Validity screen: "n.a." in the value-from-growth row (D-153)
-
-# 8. "Unavailable" replaced by not found / n.a. (point 5)
-
-# 9. Country page wording (reference spain_page_body.tex)
-# ---- Added 8 December 2026 (course team): decisions D-137, D-156, D-157, D-158 of the method specification.
-# ---- Do these after group 9, one group per commit.
-
-# 10. D-156: the lender's accounts combine lines. Interest income shown only with dividends and no financial
-#     debt: theta = 1. Participation income shown only with other income: tau_L from the minimum tax to the
-#     statutory rate. Otherwise: tau_R from 0 to the statutory rate.
-
-# 11. D-157: a loan whose lender's country is not stated. Country page, section 1: a block of its own (tax
-#     reduced at home in full; tax collected "not known"); the abroad block reads "none known" if empty.
-#     Company document: "not known" in section 2; In short names "the name and country of L1's group counterparty".
-
-
-# ---- Added 9 December 2026 (course team): decisions D-159 and D-160 of the method specification.
-# ---- One group per commit, in order.
-
-
