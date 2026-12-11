@@ -20,13 +20,6 @@
 
 # 20. Fixed wording on every page: the opening sentence (company documents and country page) and, on the company
 #     document, the sentence that the assessment does not judge whether interest rates are fair.
-test_wording.py::test_opening_sentence[example]
-test_wording.py::test_opening_sentence[envases]
-test_wording.py::test_opening_sentence[logistica]
-test_wording.py::test_opening_sentence[country]
-test_wording.py::test_does_not_judge[example]
-test_wording.py::test_does_not_judge[envases]
-test_wording.py::test_does_not_judge[logistica]
 
 # 21. Section 2 of the company document: a break-even stake above 100% reads "above 100% (not reached at any
 #     stake)" (no percentage); with more than one other group loan, the note is plural: "the other group loans,

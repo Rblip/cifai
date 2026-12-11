@@ -11,6 +11,8 @@ from country import code
 from web_reference_layout import apply_layout, report_layout
 from company_document import COUNTRY_NAMES, fmt, pct, rank_positions, refs
 
+OPENING_SENTENCE = "FiLaby is a CIFAI project at Humboldt-Universität zu Berlin in which teams of students assess, from published reports, the loans and deposits between listed companies and the other companies of their multinational groups."
+NOT_JUDGE_SENTENCE = "The assessment does not judge whether interest rates within the group are fair; it assesses the transparency of the intra-group loans and deposits."
 
 # 1. Keep input evidence at the workbook's own grain: company, position and year.
 # The older workbooks share the position row numbering but omit Terms, Tax paid and
@@ -308,7 +310,8 @@ def company_web_document(c, document):
                  f"section 3, the terms and sources of both; "
                  f"section 4, any information the company wants to add; the appendix, the other loans and deposits and the company figures used, with their sources.")
     
-    intro = [about_text, ""] + [f"Listed in {home}. " + (f"The parent is {parent_name}. " if c.get("parent") else "") +
+    # D-172: Add opening sentence and does not judge
+    intro = [OPENING_SENTENCE, ""] + [NOT_JUDGE_SENTENCE, ""] + [about_text, ""] + [f"Listed in {home}. " + (f"The parent is {parent_name}. " if c.get("parent") else "") +
              (f"The group holds {pct(stake)} of the company. " if stake is not None else "") +
              (f"Per-share amounts use {fmt(shares,2,.001,True)} million shares implied by attributable profit and basic earnings per share. " if shares else "") +
              f"Amounts in {cur}.",

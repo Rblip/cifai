@@ -15,6 +15,8 @@ COUNTRY_NAMES = {"BE": "Belgium", "DE": "Germany", "ES": "Spain", "FR": "France"
                  "GB": "United Kingdom", "HU": "Hungary", "IE": "Ireland", "LU": "Luxembourg",
                  "NL": "Netherlands", "PL": "Poland", "US": "United States", "CH": "Switzerland"}
 NA = "Unavailable"
+OPENING_SENTENCE = "FiLaby is a CIFAI project at Humboldt-Universität zu Berlin in which teams of students assess, from published reports, the loans and deposits between listed companies and the other companies of their multinational groups."
+NOT_JUDGE_SENTENCE = "The assessment does not judge whether interest rates within the group are fair; it assesses the transparency of the intra-group loans and deposits."
 
 
 def number_to_words(n):
@@ -158,7 +160,8 @@ def company_document(c, statement=None):
                  f"section 3, the terms and sources of both; "
                  f"section 4, any information the company wants to add; the appendix, the other loans and deposits and the company figures used, with their sources.")
     
-    intro = [about_text, ""] + [f"Listed in {home}. Parent company: {c['parent'] or NA} "
+    # D-172: Add opening sentence and does not judge
+    intro = [OPENING_SENTENCE, ""] + [NOT_JUDGE_SENTENCE, ""] + [about_text, ""] + [f"Listed in {home}. Parent company: {c['parent'] or NA} "
              f"({COUNTRY_NAMES.get(c['parent_country'], c['parent_country'] or NA)}). "
              f"The group holds {pct(c['stake'])} of the outstanding shares. Reporting currency: {cur}."]
     if shares is not None:

@@ -23,6 +23,8 @@ GLOSSARY = ("Terms used. A group consists of a parent company and the companies 
 LOANS, DEPOSITS = "Loans from group counterparties abroad", "Deposits with group counterparties abroad"
 COUNTERPARTIES = "Countries of the group counterparties"
 YEARS = range(2022, 2026)
+OPENING_SENTENCE = "FiLaby is a CIFAI project at Humboldt-Universität zu Berlin in which teams of students assess, from published reports, the loans and deposits between listed companies and the other companies of their multinational groups."
+NOT_JUDGE_SENTENCE = "The assessment does not judge whether interest rates within the group are fair; it assesses the transparency of the intra-group loans and deposits."
 
 
 def plural(n, singular, multiple=None):
@@ -554,11 +556,12 @@ def country_page(d):
         block("note",access_note+" The public country-by-country reports’ figures do not enter these tax estimates.",access_refs),
         block("note",GLOSSARY)])
     company_names = ", ".join(c["name"] for c in companies)
-    intro = (f"The assessment covers {company_names} in {name}. "
+    # D-172: Add opening sentence and does not judge
+    intro = [OPENING_SENTENCE, ""] + [NOT_JUDGE_SENTENCE, ""] + [f"The assessment covers {company_names} in {name}. "
              "It includes listed non-financial companies controlled by multinational groups. "
-             "Section 1 covers group counterparties abroad. The company reports give the individual positions and sources.")
+             "Section 1 covers group counterparties abroad. The company reports give the individual positions and sources."]
     page = document("country", f"{name}, 2025: tax consequences of intra-group loans and deposits of listed companies",
-                    [intro],[sec1,sec2,sec3])
+                    intro,[sec1,sec2,sec3])
     metrics = []
     for side, label, subtitle in (("home", "Tax saved at home", "Cross-border group loans"),
                                   ("abroad", "Tax collected abroad", "On the same interest")):
