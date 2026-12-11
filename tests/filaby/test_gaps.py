@@ -50,14 +50,14 @@ def test_rate_before_swaps_interest_estimated(rate_before_swaps):
     s1 = section1(first(rate_before_swaps))
     row = s1["Interest on L1, a year"]
     assert row[1] == "EUR 0.22" and re.search(r"\b4(\.0)?%", row[3]) and "estimated" in row[3].lower()
-    assert s1["Corporate income tax reduced by deducting that interest, a year"][1] == "EUR 0.05"
+    assert s1["Corporate income tax saved by deducting that interest, a year"][1] == "EUR 0.05"
 
 
 def test_country_not_stated_company_and_country_agree(cns_rate):
-    row = section1(first(cns_rate))["Corporate income tax reduced by deducting that interest, a year"]
+    row = section1(first(cns_rate))["Corporate income tax saved by deducting that interest, a year"]
     assert row[1] == "EUR 0.05" and "18.5 million" in row[3]
     r = country_rows(cns_rate)
-    i = next(k for k, x in enumerate(r) if x[0].startswith("Loans from group counterparties whose country is not stated"))
+    i = next(k for k, x in enumerate(r) if x[0].startswith("Loans from group counterparties, country not stated"))
     assert r[i + 1][1:3] == ["-18.5", "-12.6%"]
 
 
@@ -68,25 +68,34 @@ def test_none_known_stands_alone(cns_rate):
     r = country_rows(cns_rate)
     i = next(k for k, x in enumerate(r) if x[0] == "Loans from group counterparties abroad")
     assert r[i][1] == "none known"
-    assert r[i + 1][0].startswith("Loans from group counterparties whose country is not stated")
-    assert "(1 company)" in r[i + 1][0]
+    assert r[i + 1][0].startswith("Loans from group counterparties, country not stated")
+    assert r[i + 1][0] == "Loans from group counterparties, country not stated"   # no "(1 company)" (D-165)
 
 
 def test_no_deposit_block_figures_without_deposits(cns_rate):
-    """No deposits with group counterparties abroad: no zero totals and no 'None' country."""
+    """No deposits with group counterparties abroad: one row "n.a." (v0.7, section 8.2), no zero totals, no 'None' country."""
     r = country_rows(cns_rate)
     dep = [x for x in r if x[0].startswith("Deposits with group counterparties abroad")]
     if dep:
         i = r.index(dep[0])
-        assert dep[0][1] in ("none", "n.a.") and (i + 1 == len(r) or not r[i + 1][0].startswith("Countries"))
+        assert dep[0][1] == "n.a." and (i + 1 == len(r) or not r[i + 1][0].startswith("Countries"))
 
 
 def test_deposit_without_interest_is_not_known(deposits_gaps):
+    """D-171: a block whose tax change is not known is one row with the reason; no countries row, no base."""
     r = country_rows(deposits_gaps)
     i = next(k for k, x in enumerate(r) if x[0].startswith("Deposits with group counterparties abroad"))
-    assert r[i + 1] == ["Countries of the group counterparties", "FR", ""]
-    for x in r[i + 2:i + 5]:
-        assert x[1].startswith("not known"), x
+    assert r[i][0] == "Deposits with group counterparties abroad" and r[i][1:] == ["", ""]
+    assert r[i + 1] == ["Tax change in Spain and abroad", "not known", "the interest is not reported"]
+    assert len(r) == i + 2
+
+
+def test_block_not_known_company_not_named(deposits_gaps):
+    """D-171: the note names a company only where a tax change is computed for it; otherwise 'one company'."""
+    from conftest import norm
+    t = norm(doc_text(deposits_gaps.doc("country-es")))
+    assert re.search(r"the deposit abroad: one company, EUR [\d.,]+ million; the interest is not reported\.", t)
+    assert not re.search(r"the deposits? abroad: Example S\.A\.", t)
 
 
 # ------------------------------------------------------------------ D-160: positions that no longer exist
@@ -103,7 +112,7 @@ def test_section1_rows_with_one_deposit(deposits_gaps):
     labels = [re.sub(r" \(banks, bonds\)", "", l) for l in s1]
     assert labels == ["Earnings per share (basic)", "Share price, 31 December 2025", "of which value from growth",
                       "Borrowings outside the group, end of 2025", "Group loans owed (L1), end of 2025",
-                      "Interest on L1, a year", "Corporate income tax reduced by deducting that interest, a year",
+                      "Interest on L1, a year", "Corporate income tax saved by deducting that interest, a year",
                       "Deposits with group counterparties (D1), end of 2025", "Interest earned on D1, a year",
                       "Corporate income tax on that interest, a year", "Dividends paid"]
     assert s1["Deposits with group counterparties (D1), end of 2025"][1] == "EUR 0.35"

@@ -122,6 +122,14 @@
       7923,
       14173
     ],
-    "funding_found": "2 of 3"
+    "funding_found": "2 of 3",
+    "known_share": 0.797,
+    "above_of_known": 0.883,
+    "below_of_known": 0.117,
+    "deposits_pct": [
+      "+10.7%",
+      "-11.1%",
+      "-0.3%"
+    ]
   }
 }

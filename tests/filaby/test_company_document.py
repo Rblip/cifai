@@ -66,12 +66,12 @@ def test_no_unavailable(spain, name):
 def test_in_short_not_found_example_sa(spain):
     assert in_short(spain.doc("Example S.A.")).endswith(
         "Not found in the annual reports 2022–2025 and the company's announcements: a stated purpose of the "
-        "loans; whether L1 can be ended early; what happens to L1 if Example Holding SE sells its stake.")
+        "loans; whether L1 can be repaid early; what happens to L1 if Example Holding SE sells its stake.")
 
 
 def test_in_short_logistica_purpose_is_found(spain):
     text = in_short(spain.doc("Ejemplo Logística S.A."))
-    assert "Not found in" in text and "whether L1 can be ended early" in text
+    assert "Not found in" in text and "whether L1 can be repaid early" in text
     assert "purpose" not in text
 
 
@@ -84,17 +84,17 @@ def test_in_short_tax_logistica_one_decimal(spain):
 S1 = {
     "Example S.A.": ["Earnings per share (basic)", "Share price, 31 December 2025", "of which value from growth",
                      "Borrowings outside the group, end of 2025", "Group loans owed (L1), end of 2025",
-                     "Interest on L1, a year", "Corporate income tax reduced by deducting that interest, a year",
+                     "Interest on L1, a year", "Corporate income tax saved by deducting that interest, a year",
                      "Dividends paid"],
     "Ejemplo Logística S.A.": ["Earnings per share (basic)", "Share price, 31 December 2025",
                                "of which value from growth", "Borrowings outside the group, end of 2025",
                                "Group loans owed, end of 2025", "of which L1, the largest",
                                "Interest on group loans, a year",
-                               "Corporate income tax reduced by deducting that interest, a year", "Dividends paid"],
+                               "Corporate income tax saved by deducting that interest, a year", "Dividends paid"],
     "Ejemplo Envases S.A.": ["Earnings per share (basic)", "Share price, 31 December 2025",
                              "of which value from growth", "Borrowings outside the group, end of 2025",
                              "Group loans owed (L1), end of 2025", "Interest on L1, a year",
-                             "Corporate income tax reduced by deducting that interest, a year",
+                             "Corporate income tax saved by deducting that interest, a year",
                              "Deposits with group counterparties (D1), end of 2025", "Interest earned on D1, a year",
                              "Corporate income tax on that interest, a year", "Dividends paid"],
 }
@@ -150,7 +150,7 @@ def test_section3_title_and_columns(spain, name):
     sec = section(spain.doc(name), "3 ")
     assert sec["heading"] == "3 The largest loan and deposit, and sources"
     assert "Other terms" in [cell_text(h) for h in tables(sec)[0]["headers"]]
-    assert "Other terms: whether either side can end the position early, and what happens to it if the " \
+    assert "Other terms: whether the position can be repaid early, and what happens to it if the " \
            "company is sold." in doc_text(spain.doc(name))
 
 
@@ -176,7 +176,7 @@ def test_purpose_logistica(spain):
 
 def test_maturity_example_sa(spain):
     text = norm(paragraph(section(spain.doc("Example S.A."), "3 "), "Maturity and other terms."))
-    assert text.endswith("Not found: whether it can be ended early, and what happens to it if Example Holding SE "
+    assert text.endswith("Not found: whether it can be repaid early, and what happens to it if Example Holding SE "
                          "sells its stake.")
 
 
@@ -197,7 +197,7 @@ def test_appendix_other_loans_logistica(spain):
 def test_appendix_deduction_row(spain, name):
     """D-154: one row, 'yes: the company pays corporate income tax, ... below the legal cap (30% of EBITDA)'."""
     figures = [t for t in tables(section(spain.doc(name), "Appendix")) if cell_text(t["headers"][0]) == "Company figures"][0]
-    hits = [r for r in rows(figures) if r[0] == "Does deducting the interest reduce tax in 2025?"]
+    hits = [r for r in rows(figures) if r[0] == "Does deducting the interest save tax in 2025?"]
     assert len(hits) == 1
     assert hits[0][1].startswith("yes: the company pays corporate income tax")
     assert "below the legal cap (30% of EBITDA)" in hits[0][1]
