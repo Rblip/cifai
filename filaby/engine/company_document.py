@@ -366,7 +366,7 @@ def company_document(c, statement=None):
         threshold = pct(p["break_even"])
         interval = bounds(p["break_even"])
         if interval and interval[0] > 1:
-            threshold += " (above 100%, unreachable)"
+            threshold = "above 100% (not reached at any stake)"
         if p.get("break_even_note"):
             conditional = pct(p.get("break_even_if_deductible"))
             threshold = f"{conditional} if fully deductible. {p['break_even_note']}"
@@ -381,8 +381,14 @@ def company_document(c, statement=None):
                            "the interest, divided by the tax the borrowing company saves on that interest.")
     note_text = ""
     if non_c1_loan_labels:
-        loan_str = ", ".join(non_c1_loan_labels)
-        note_text = f"The test covers the largest loan; the other group loan, {loan_str}, is listed in the appendix."
+        # D-21: Use plural for multiple loans and proper conjunction
+        if len(non_c1_loan_labels) == 1:
+            loan_str = non_c1_loan_labels[0]
+            note_text = f"The test covers the largest loan; the other group loan, {loan_str}, is listed in the appendix."
+        else:
+            # For 2+ items, join with commas and 'and' before the last
+            loan_str = ", ".join(non_c1_loan_labels[:-1]) + " and " + non_c1_loan_labels[-1]
+            note_text = f"The test covers the largest loan; the other group loans, {loan_str}, are listed in the appendix."
     sections.append(dict(heading="2   The break-even stake test",
         paragraphs=["The loan lowers the group's tax when its ownership stake in the borrower exceeds the "
                     "break-even stake. The table shows the estimated tax per 100 of annual interest. " + note_text

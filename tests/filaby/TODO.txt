@@ -24,8 +24,6 @@
 # 21. Section 2 of the company document: a break-even stake above 100% reads "above 100% (not reached at any
 #     stake)" (no percentage); with more than one other group loan, the note is plural: "the other group loans,
 #     L2 and L3, are listed in the appendix" (and "..., are not tested" where C1's loan is not L1).
-test_wording.py::test_break_even_above_100
-test_wording.py::test_other_loans_plural
 
 # 22. Country page: with no deposit with a group counterparty abroad, the deposits block is one row reading "n.a."
 #     (not "none"), with no rows below it.

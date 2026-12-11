@@ -583,18 +583,33 @@ def company_web_document(c, document):
         if not l1_is_c1 and loans:
             # C1 is not L1, so use D-158 wording
             c1_label = labels[loans[0]["id"]]
-            non_c1_str = ", ".join(non_c1_loan_labels)
+            # Format loan labels with proper conjunction
+            if len(non_c1_loan_labels) == 1:
+                non_c1_str = non_c1_loan_labels[0]
+            else:
+                # For 2+ items, join with commas and 'and' before the last
+                non_c1_str = ", ".join(non_c1_loan_labels[:-1]) + " and " + non_c1_loan_labels[-1]
             # Determine if C1 is from abroad
             c1_country = loans[0].get("country")
             home_country = c["country"]
             c1_from_abroad = code(c1_country) != code(home_country) if c1_country else False
+            # Handle plural for multiple non-C1 loans
+            other_loans = "loans" if len(non_c1_loan_labels) > 1 else "loan"
+            are_is = "are" if len(non_c1_loan_labels) > 1 else "is"
             if c1_from_abroad:
-                note_text = f"The test covers the largest loan from abroad, {c1_label}; the other group loan, {non_c1_str}, is not tested."
+                note_text = f"The test covers the largest loan from abroad, {c1_label}; the other group {other_loans}, {non_c1_str}, {are_is} not tested."
             else:
-                note_text = f"The test covers the largest loan; the other group loan, {non_c1_str}, is listed in the appendix."
+                note_text = f"The test covers the largest loan; the other group {other_loans}, {non_c1_str}, {are_is} listed in the appendix."
         else:
-            loan_str = ", ".join(non_c1_loan_labels)
-            note_text = f"The test covers the largest loan; the other group loan, {loan_str}, is listed in the appendix."
+            # Format loan labels with proper conjunction
+            if len(non_c1_loan_labels) == 1:
+                loan_str = non_c1_loan_labels[0]
+            else:
+                # For 2+ items, join with commas and 'and' before the last
+                loan_str = ", ".join(non_c1_loan_labels[:-1]) + " and " + non_c1_loan_labels[-1]
+            other_loans = "loans" if len(non_c1_loan_labels) > 1 else "loan"
+            are_is = "are" if len(non_c1_loan_labels) > 1 else "is"
+            note_text = f"The test covers the largest loan; the other group {other_loans}, {loan_str}, {are_is} listed in the appendix."
     stake_blocks = [_block("paragraph",method + (" " + note_text if note_text else ""))]
     stake_headers = ["Group loan","Group's stake in the borrowing company","Per 100 of interest: tax saved by the borrowing company",
                      "Per 100 of interest: tax paid by the group counterparty","Break-even group stake","Does it lower the group's tax?"]
@@ -612,7 +627,7 @@ def company_web_document(c, document):
                 if conditional is not None:
                     th = f"{pct(conditional)} if fully deductible. {p['break_even_note']}"
             if bounds(p.get("break_even")) and bounds(p["break_even"])[0]>1:
-                th += " (above 100%)"
+                th = "above 100% (not reached at any stake)"
             outcome = {"above":"Yes","below":"No","equal":"No change"}.get(p.get("outcome"))
             if outcome is None:
                 if bounds(p.get("break_even")) and stake is not None:
