@@ -10,9 +10,7 @@
 # 18. D-163: the country page's row "Group counterparty's funding and tax (loans from abroad or from a country not
 #     stated)" counts the group loans from abroad and those whose lender's country is not stated; domestic loans
 #     are not in this row. D-171: a loan whose lender is not named is not listed in its "Where not found" cell (the
-#     row "Group counterparty named" already says so); with nothing left, the cell is "—". Spain: "2 of 3", "—".
-test_country.py::test_funding_row_label
-test_wording.py::test_d163_funding_row
+#     row "Group counterparty named" already says so); with nothing left, the cell is "—". Spain: "2 of 3", "—"
 
 # 19. D-163, D-171, D-172: one line in the note below section 1 on loans from group counterparties in the home
 #     country: "Loans from group counterparties in Spain: 1 company, EUR [x] million owed; the interest is taxed in

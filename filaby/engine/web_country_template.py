@@ -344,7 +344,7 @@ INPUTS = [
     ("Interest for the year", "interest", "1"),
     ("Interest deductible (tax paid; interest below the legal cap)", "deduction", "1"),
     ("Group counterparty", None, None), ("Group counterparty named", "name", "1"),
-    ("Its country", "country", "1"), ("Group counterparty's funding and tax (largest loan of each company)", "funding", "1"),
+    ("Its country", "country", "1"), ("Group counterparty's funding and tax (loans from abroad or from a country not stated)", "funding", "1"),
     ("Terms", None, None), ("Interest rate, or how it is set", "rate", "—"),
     ("Maturity", "maturity", "—"), ("Ending early; what happens if the company is sold", "early", "—"),
     ("Ownership and purpose", None, None), ("Parent's stake in the company", "stake", "1"),
@@ -382,14 +382,24 @@ def assessment(c,p,f,key):
 
 def coverage_cell(d, direction, key):
     counts, exceptions, refs = Counter(), [], []
-    # D-152: For "funding" key on loans, only count tested (C1) positions
-    positions = tested_entries(d, direction) if (direction == "loan" and key == "funding") else entries(d, direction)
+    # D-163: For "funding" key on loans, only count loans from abroad or from a country not stated
+    if direction == "loan" and key == "funding":
+        home = d["country"]
+        positions = [(c,p,f) for c,p,f in d["all_positions"] if p["direction"]==direction 
+                     and (code(p.get("country")) != home or not code(p.get("country")))]
+    # D-152: For other keys on loans, only count tested (C1) positions
+    elif direction == "loan":
+        positions = tested_entries(d, direction)
+    else:
+        positions = entries(d, direction)
     for c,p,f in positions:
         status, causes = assessment(c,p,f,key)
         if status is None:
             continue
         counts[status] += 1
-        if status != "stated":
+        # D-171: For funding row, don't list exceptions for positions where name is not stated
+        # (they're already listed in the "Group counterparty named" row)
+        if status != "stated" and not (key == "funding" and f.get("name") != "stated"):
             exceptions.append(f"{c['name']}, {_publication_id(c,p)} ({p['id']}): {status}")
             refs.extend(causes)
     description = "; ".join(exceptions)
@@ -582,7 +592,7 @@ def overview_page(countries, overview_doc):
             ["Stated in the reports searched, for how many of the loans and deposits"] + [""] * len(columns)]
     for key,label in (("name","Group counterparty named"),("country","Its country"),("interest","Interest for the year"),
                       ("rate","Interest rate, or how it is set"),("maturity","Maturity, or notice for withdrawing"),
-                      ("early","Ending early; if the company is sold"),("funding","Group counterparty's funding and tax (largest loan of each company)")):
+                      ("early","Ending early; if the company is sold"),("funding","Group counterparty's funding and tax (loans from abroad or from a country not stated)")):
         values = []
         for d,k in columns:
             if k=="deposit" and key=="funding":
