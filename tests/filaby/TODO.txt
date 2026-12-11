@@ -17,7 +17,6 @@
 #     Spain (tax saving EUR [y] million; within a tax group, no tax is saved)." Where the tax saving is not known:
 #     "(tax saving: not known; [reason])", without the tax-group clause. Never "tax group: see note".
 #     "1 company" / "2 companies"; with no domestic loan: "Loans from group counterparties in [country]: none."
-test_wording.py::test_d163_domestic_line
 
 # 20. Fixed wording on every page: the opening sentence (company documents and country page) and, on the company
 #     document, the sentence that the assessment does not judge whether interest rates are fair.

@@ -370,6 +370,8 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
     coverage = {d: {} for d in effects}
     amounts = {key: [] for key in ("above", "below", "equal", "unknown")}
     movements, tax_paid, ratios, hedge_notes, share_excluded = [], [], {}, [], []
+    # D-163: Track domestic loans for the note
+    domestic_loans = {"firms": set(), "interest": []}
     for c in companies:
         factor = fx(c, 2025)
         prior_factor = fx(c, 2024)
@@ -414,6 +416,22 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
                     zero_contributions[direction][side].append(record)
                     company_effects[direction][side].append(None)
             if cp == home:
+                # D-163: Track domestic loans for the note
+                domestic_loans["firms"].add(c["name"])
+                interest, adjusted, adjustment_note = _tax_interest(c, p)
+                if interest is not None:
+                    domestic_loans["interest"].append(interest * factor)
+                    # D-163: Compute tax saving for domestic loans
+                    home_rate = c.get("tax_rate")
+                    home_tax = _interest_tax(home_rate, interest)
+                    # Store the tax saving (use recorded if available)
+                    if "home_tax_reduction" in p:
+                        recorded = p["home_tax_reduction"]
+                        if recorded is not None:
+                            home_tax = recorded
+                    if "tax_saving" not in domestic_loans:
+                        domestic_loans["tax_saving"] = []
+                    domestic_loans["tax_saving"].append(home_tax if home_tax is not None else 0)
                 exclusions["domestic counterparty"] += 1
                 continue
             booking = _booking(p, home)
@@ -548,7 +566,8 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
            "tested_share": tested_share,
            "ratios": ratios, "movements": movements, "loan_increase": loan_change,
            "loan_increase_to_ebitda": ratio(loan_change, borrower_ebitda),
-           "coverage": coverage, "all_positions": all_positions, "exclusions": exclusions, "interest_notes": hedge_notes}
+           "coverage": coverage, "all_positions": all_positions, "exclusions": exclusions, "interest_notes": hedge_notes,
+           "domestic_loans": domestic_loans}
     out["document"] = country_document(out, committees)
     return out
 
@@ -681,6 +700,10 @@ def country_document(d, committees):
     name, home, currency = d["name"], d["country"], d["currency"]
     firms = [c["name"] for c in d["companies"]]
     tax_rows, notes = [], []
+    # D-163: Track domestic loan information for the note
+    domestic_loan_count = len(d.get("domestic_loans", {}).get("firms", set()))
+    domestic_loan_interest = sum(d.get("domestic_loans", {}).get("interest", []))
+    
     for direction, labels in (("loan", ("Loans from counterparties abroad", "Tax reduced at home", "Tax collected abroad")),
                               ("deposit", ("Deposits with counterparties abroad", "Tax collected at home", "Tax reduced abroad"))):
         e = d["effects"][direction]
@@ -691,6 +714,17 @@ def country_document(d, committees):
         for label, printed, numerator in ((at_home, e["home"], comparable["home"]), (abroad, e["abroad"], comparable["abroad"]),
                                           ("Net across all countries", _net_for_print(e), _net_for_print(comparable))):
             tax_rows.append([title.split(" ")[0] + " · " + label, span(printed, .001, signed=True), tax_percent(numerator, d["tax_paid"])])
+    
+    # D-163, D-171: Add note for domestic loans
+    if domestic_loan_count > 0:
+        interest_million = span(domestic_loan_interest, .001) if domestic_loan_interest else "not reported"
+        # D-172: Use "tax saving" instead of "tax reduced"
+        tax_saving = d.get("domestic_loans", {}).get("tax_saving", [])
+        tax_saving_total = sum(tax_saving) if tax_saving else 0
+        # Take the absolute value since tax saving is negative (reduction)
+        tax_saving_million = span(abs(tax_saving_total), .001) if tax_saving_total != 0 else "not known"
+        notes.append(f"Loans from group counterparties in {name}: {domestic_loan_count} {'company' if domestic_loan_count == 1 else 'companies'}, EUR {interest_million} million owed; the interest is taxed in {name} (tax saving EUR {tax_saving_million} million; within a tax group, no tax is saved).")
+    
     matched_count = len(firms) - len(d["tax_excluded"])
     if d["tax_paid"] is None:
         notes.append("Domestic current income tax is unavailable for all assessed companies, so the percentage cannot be calculated.")
