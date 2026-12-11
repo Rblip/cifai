@@ -27,7 +27,6 @@
 
 # 22. Country page: with no deposit with a group counterparty abroad, the deposits block is one row reading "n.a."
 #     (not "none"), with no rows below it.
-test_gaps.py::test_no_deposit_block_figures_without_deposits
 
 # 23. D-165: the block heading reads "Loans from group counterparties, country not stated"; no section 1 block
 #     heading carries "(n companies)" or "(1 company)"; the note below the table names the companies behind each

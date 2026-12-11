@@ -305,11 +305,12 @@ def tax_table(d, loan_amounts):
                                 ("deposit",DEPOSITS, f"Tax collected in {d['name']} on the interest earned",
                                  "Tax reduced abroad by deducting the same interest")):
         # D-157: If there are no loans from abroad but there are unknown loans, mark abroad as "none known"
+        # D-22: For deposits, use "n.a." instead of "none"
         title_suffix = ""
         if k == "loan" and not has_abroad_loans and has_unknown_loans:
             title_suffix = "none known"
         elif k == "deposit" and not has_abroad_deposits:
-            title_suffix = "none"
+            title_suffix = "n.a."
         rows.extend([[title, title_suffix, ""]])
         # D-157: If there are loans whose country is not stated, add a block for them
         if k == "loan" and has_unknown_loans:
@@ -331,7 +332,8 @@ def tax_table(d, loan_amounts):
                 rows.append([home, "not available", ""])
             rows.append(["Tax collected by the group counterparty", "not known", ""])
         # D-160: Only add COUNTERPARTIES row if there are countries or unknown loans to display
-        if k == "loan" or (k == "deposit" and title_suffix != "none"):
+        # D-22: For deposits, also skip COUNTERPARTIES row when there are no deposits abroad (title_suffix is "n.a.")
+        if k == "loan" or (k == "deposit" and title_suffix not in ("none", "n.a.")):
             rows.append([COUNTERPARTIES, location_cell(d,k), ""])
         for side, label in (("home",home), ("abroad",abroad), ("net","Net effect across all countries")):
             amount = loan_amounts[side] if k == "loan" and side in loan_amounts else effect_cell(d,k,side)
