@@ -187,10 +187,6 @@ def company_document(c, statement=None):
             if earlier is not None and prior != earlier:
                 movement = "rose" if prior > earlier else "fell"
                 summary.append(f"In {year-1}, group loans {movement} by {millions(abs(prior-earlier))}.")
-    if c["results"].get("D1") is not None and any(p["direction"] == "loan" for p in main):
-        summary.append(f"We estimate that deducting group interest reduced corporate income tax by "
-                       f"{millions(c['results']['D1'], 1)} in {year}.")
-    
     # D-153: Add "Not found in..." sentence if applicable
     not_found_items = []
     # Check if purpose was not found (none stated, NOT_FOUND, or empty)

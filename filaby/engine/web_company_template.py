@@ -334,8 +334,30 @@ def company_web_document(c, document):
             known = [p for p in group if bounds(p["balance"].get(year))]
             short.append(f"The workbook establishes year-end balances for {len(known)} of {len(group)} {noun}.")
     if loans and c["results"].get("D1") is not None:
-        short.append(f"The estimated reduction in domestic tax from group interest was {money(c['results']['D1'])}.")
-    if deposits and all(p.get("tax_home") is not None for p in deposits):
+        # D-172: new wording
+        num_loans = len(loans)
+        has_deposits = bool(deposits)
+        tax_amount = money(c["results"]["D1"])
+        if num_loans == 1 and not has_deposits:
+            short.append(f"We estimate that deducting the interest saves it about {tax_amount} of corporate income tax a year.")
+        elif num_loans == 1 and has_deposits:
+            # For Envases: combine with deposit interest
+            if deposits and all(p.get("tax_home") is not None for p in deposits):
+                effects = [bounds(p["tax_home"]) for p in deposits]
+                tax_on_deposits = [sum(v[0] for v in effects),sum(v[1] for v in effects)]
+                deposit_tax_amount = money(tax_on_deposits)
+                # D-172: use "the interest earned on D1" format
+                deposit_ids = [labels[p["id"]] for p in deposits if p["id"] in labels]
+                if deposit_ids and len(deposit_ids) == 1:
+                    deposit_text = f"the interest earned on {deposit_ids[0]} adds about {deposit_tax_amount}"
+                else:
+                    deposit_text = f"the interest earned on the deposits adds about {deposit_tax_amount}"
+                short.append(f"We estimate that deducting the interest on L1 saves it about {tax_amount} of corporate income tax a year; {deposit_text}.")
+            else:
+                short.append(f"We estimate that deducting the interest on L1 saves it about {tax_amount} of corporate income tax a year.")
+        else:
+            short.append(f"We estimate that deducting the interest on its group loans saves it about {tax_amount} of corporate income tax a year.")
+    elif deposits and all(p.get("tax_home") is not None for p in deposits):
         effects = [bounds(p["tax_home"]) for p in deposits]
         tax_on_deposits = [sum(v[0] for v in effects),sum(v[1] for v in effects)]
         short.append(f"Group deposit interest added an estimated {money(tax_on_deposits)} to domestic tax.")
