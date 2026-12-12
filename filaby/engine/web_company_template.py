@@ -464,7 +464,8 @@ def company_web_document(c, document):
                "Group loan interest is required", [e.value_ref("int_group",year,p["id"]) for p in all_loans])
         
         # Add tax row for all loans
-        assess("Corporate income tax reduced by deducting that interest, a year",
+        # D-173: changed from "reduced" to "saved"
+        assess("Corporate income tax saved by deducting that interest, a year",
                total_loan_tax,
                f"Estimated at {pct(c['tax_rate'])}. {money(total_loan_tax)}.",
                "Loan tax is required", [e.value_ref("tax_rate")])
@@ -549,7 +550,8 @@ def company_web_document(c, document):
             if not loan and shared.get("tau_B") is None:
                 tax_causes.append(e.shared("tau_B"))
         rate = c["tax_rate"] if loan else shared.get("tau_B")
-        assess("Corporate income tax reduced by deducting that interest, a year" if loan else
+        # D-173: changed from "reduced" to "saved"
+        assess("Corporate income tax saved by deducting that interest, a year" if loan else
                "Corporate income tax on that interest, a year",tax,
                (f"Estimated at {pct(rate)}" + (f": {money(tax)}." if tax is not None else ".") if rate is not None else why_tax),
                tax_reason, tax_causes)

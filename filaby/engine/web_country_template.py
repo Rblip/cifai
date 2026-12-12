@@ -313,10 +313,10 @@ def tax_table(d, loan_amounts):
             title_suffix = "n.a."
         rows.extend([[title, title_suffix, ""]])
         # D-157: If there are loans whose country is not stated, add a block for them
+        # D-165: Block heading without company count
         if k == "loan" and has_unknown_loans:
-            # D-157: Include company count in the label
             num_companies = len(set(c["name"] for c,p in unknown_loans))
-            label = f"Loans from group counterparties whose country is not stated ({num_companies} company{'s' if num_companies > 1 else ''})"
+            label = "Loans from group counterparties, country not stated"
             rows.append([label, "", ""])
             # For loans with unknown country, tax reduced at home is counted in full
             # Tax collected by the group counterparty is "not known"

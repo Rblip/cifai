@@ -291,7 +291,8 @@ def company_document(c, statement=None):
         add_line(f"Interest on {label}, a year", per_share(p["interest"]), interest_basis)
         
         rate = c["tax_rate"]
-        add_line(f"Corporate income tax reduced by deducting that interest, a year", per_share(p["tax_home"]),
+        # D-173: changed from "reduced" to "saved"
+        add_line(f"Corporate income tax saved by deducting that interest, a year", per_share(p["tax_home"]),
                  f"Estimated at {pct(rate)}. {millions(p['tax_home'], 1)}.")
     
     # Group deposits: single position vs multiple

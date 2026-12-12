@@ -31,9 +31,6 @@
 # 23. D-165: the block heading reads "Loans from group counterparties, country not stated"; no section 1 block
 #     heading carries "(n companies)" or "(1 company)"; the note below the table names the companies behind each
 #     block (but see group 27 for blocks whose tax change is not known).
-test_wording.py::test_d165_block_headings_without_count[country_not_stated]
-test_gaps.py::test_country_not_stated_company_and_country_agree
-test_gaps.py::test_none_known_stands_alone
 
 # 24. D-172, country page, section 1 labels: "Tax saving in [country]: the interest is deducted from taxable
 #     profit"; "Tax on the interest abroad"; "Tax on the interest earned, in [country]"; "Tax saving abroad: the
