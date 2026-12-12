@@ -52,6 +52,11 @@
 #     the three companies EUR 198 million; Ejemplo Envases S.A. EUR 28 million." D-169: below the table, where a
 #     loans block has positions: "The group gets only its share of the tax saving, but bears all the tax on the
 #     interest." (no stakes, no pointer).
+test_country.py::test_d170_percent_column_header
+test_country.py::test_d170_block_bases
+test_country.py::test_d170_deposit_percentages
+test_country.py::test_d170_note_gives_bases
+test_country.py::test_d169_sentence_below_table
 
 # 27. D-171: a company is named in section 1, its note and the take-aways only where a tax change is computed for
 #     it; otherwise "one company" / "[n] companies". A block whose tax change is not known is its heading row (no
