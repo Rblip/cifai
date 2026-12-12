@@ -63,7 +63,10 @@ def position_tax_table(company):
     # readers see a supported loan or deposit even if another position has no rate.
     _, _, labels = rank_positions(company["positions"])
     rows = []
+    # D-160: Only include positions that have labels (i.e., exist at end of 2025)
     for p in company["positions"]:
+        if p["id"] not in labels:
+            continue
         loan = p["direction"] == "loan"
         amounts = [p.get("interest"), p.get("tax_home"), p.get("tax_counterparty")]
         rows.append([labels[p["id"]], p["name"], p["country"] or "Unrecorded",
@@ -132,9 +135,6 @@ def export_web(directory, bundle, companies):
     payload = save_report_files(directory, bundle)
     (directory / "report-data.js").write_text("window.FILABY_REPORT = " + payload + ";\n", encoding="utf-8")
     (directory / "checker-data.js").write_text("window.FILABY_CHECKER = null;\n", encoding="utf-8")
-    if bundle["dataset"] == "example":
-        example = next(c for c in companies if c["name"] == "Example S.A.")
-        shutil.copyfile(example["path"], directory / "FiLaby_fixture_ExampleSA_corrected.xlsx")
 
 
 def save_report_files(directory, bundle, *, font_directory=None):

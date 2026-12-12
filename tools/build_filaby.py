@@ -10,11 +10,15 @@ Generated files (never edit them by hand):
     filaby/pdf/*.pdf          one PDF per report of the Spain example
 
 The build is deterministic: fixed ZIP timestamps, sorted entries, and ReportLab's invariant mode
-(no creation date or random document ID in the PDFs). Running it twice gives identical bytes.
+(no creation date or random document ID in the PDFs). The check compares the ZIP's files and the
+PDFs' decompressed contents, not their compressed bytes, which differ between zlib builds.
 """
 import argparse
 import filecmp
 import json
+import base64
+import re
+import zlib
 import shutil
 import sys
 import tempfile
@@ -85,6 +89,27 @@ def build_all(site_dir):
     build_example(site_dir)
 
 
+def pdf_content(data):
+    """The decompressed content of every stream in a PDF, in order.
+
+    Compressed bytes differ between zlib builds (Linux, macOS), and object offsets follow from them,
+    so two PDFs with the same pages can differ byte for byte. Their stream contents do not.
+    """
+    out = []
+    for m in re.finditer(rb"stream\r?\n(.*?)endstream", data, re.S):
+        raw = m.group(1).strip()
+        if raw.endswith(b"~>"):                      # ASCII85, then Flate
+            try:
+                raw = base64.a85decode(raw[:-2].replace(b"\n", b"").replace(b"\r", b""))
+            except ValueError:
+                pass
+        try:
+            out.append(zlib.decompressobj().decompress(raw))
+        except zlib.error:
+            out.append(raw)
+    return out
+
+
 def differences(built, site=SITE):
     """List the generated files in the site that differ from a fresh build in `built`."""
     out = []
@@ -103,7 +128,7 @@ def differences(built, site=SITE):
     for n in sorted(fresh ^ committed):
         out.append(f"pdf/{n} only in {'the fresh build' if n in fresh else 'the committed site'}")
     for n in sorted(fresh & committed):
-        if not filecmp.cmp(built / "pdf" / n, site / "pdf" / n, shallow=False):
+        if pdf_content((built / "pdf" / n).read_bytes()) != pdf_content((site / "pdf" / n).read_bytes()):
             out.append(f"pdf/{n} differs from a fresh build")
     return out
 

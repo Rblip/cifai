@@ -29,7 +29,8 @@ def section1_labels(doc):
 def test_about_this_document(spain, name):
     text = norm(doc_text(spain.doc(name)))
     assert ("Section 1 reports the company's own figures beside its largest loan from and its largest deposit "
-            "with a group counterparty; section 2, the break-even stake test for that loan; section 3, the terms "
+            "with a group counterparty; section 2, the break-even stake test for the largest loan from abroad (or "
+            "the largest loan, if none is from abroad); section 3, the terms "
             "and sources of both; section 4, any information the company wants to add; the appendix, the other "
             "loans and deposits and the company figures used, with their sources.") in text
 
@@ -65,13 +66,13 @@ def test_no_unavailable(spain, name):
 def test_in_short_not_found_example_sa(spain):
     assert in_short(spain.doc("Example S.A.")).endswith(
         "Not found in the annual reports 2022–2025 and the company's announcements: a stated purpose of the "
-        "loans; whether L1 can be ended early; what happens to L1 if Example Holding SE sells its stake.")
+        "rise in 2025; whether L1 can be repaid early; what happens to L1 if Example Holding SE sells its stake.")
 
 
 def test_in_short_logistica_purpose_is_found(spain):
     text = in_short(spain.doc("Ejemplo Logística S.A."))
-    assert "Not found in" in text and "whether L1 can be ended early" in text
-    assert "purpose" not in text
+    assert "Not found in" in text and "whether L1 can be repaid early" in text
+    assert "a stated purpose of" not in text   # D-175: the purpose is stated; In short points to section 3
 
 
 def test_in_short_tax_logistica_one_decimal(spain):
@@ -83,17 +84,17 @@ def test_in_short_tax_logistica_one_decimal(spain):
 S1 = {
     "Example S.A.": ["Earnings per share (basic)", "Share price, 31 December 2025", "of which value from growth",
                      "Borrowings outside the group, end of 2025", "Group loans owed (L1), end of 2025",
-                     "Interest on L1, a year", "Corporate income tax reduced by deducting that interest, a year",
+                     "Interest on L1, a year", "Corporate income tax saved by deducting that interest, a year",
                      "Dividends paid"],
     "Ejemplo Logística S.A.": ["Earnings per share (basic)", "Share price, 31 December 2025",
                                "of which value from growth", "Borrowings outside the group, end of 2025",
                                "Group loans owed, end of 2025", "of which L1, the largest",
                                "Interest on group loans, a year",
-                               "Corporate income tax reduced by deducting that interest, a year", "Dividends paid"],
+                               "Corporate income tax saved by deducting that interest, a year", "Dividends paid"],
     "Ejemplo Envases S.A.": ["Earnings per share (basic)", "Share price, 31 December 2025",
                              "of which value from growth", "Borrowings outside the group, end of 2025",
                              "Group loans owed (L1), end of 2025", "Interest on L1, a year",
-                             "Corporate income tax reduced by deducting that interest, a year",
+                             "Corporate income tax saved by deducting that interest, a year",
                              "Deposits with group counterparties (D1), end of 2025", "Interest earned on D1, a year",
                              "Corporate income tax on that interest, a year", "Dividends paid"],
 }
@@ -149,7 +150,7 @@ def test_section3_title_and_columns(spain, name):
     sec = section(spain.doc(name), "3 ")
     assert sec["heading"] == "3 The largest loan and deposit, and sources"
     assert "Other terms" in [cell_text(h) for h in tables(sec)[0]["headers"]]
-    assert "Other terms: whether either side can end the position early, and what happens to it if the " \
+    assert "Other terms: whether the position can be repaid early, and what happens to it if the " \
            "company is sold." in doc_text(spain.doc(name))
 
 
@@ -175,7 +176,7 @@ def test_purpose_logistica(spain):
 
 def test_maturity_example_sa(spain):
     text = norm(paragraph(section(spain.doc("Example S.A."), "3 "), "Maturity and other terms."))
-    assert text.endswith("Not found: whether it can be ended early, and what happens to it if Example Holding SE "
+    assert text.endswith("Not found: whether it can be repaid early, and what happens to it if Example Holding SE "
                          "sells its stake.")
 
 
@@ -196,7 +197,7 @@ def test_appendix_other_loans_logistica(spain):
 def test_appendix_deduction_row(spain, name):
     """D-154: one row, 'yes: the company pays corporate income tax, ... below the legal cap (30% of EBITDA)'."""
     figures = [t for t in tables(section(spain.doc(name), "Appendix")) if cell_text(t["headers"][0]) == "Company figures"][0]
-    hits = [r for r in rows(figures) if r[0] == "Does deducting the interest reduce tax in 2025?"]
+    hits = [r for r in rows(figures) if r[0] == "Does deducting the interest save tax in 2025?"]
     assert len(hits) == 1
     assert hits[0][1].startswith("yes: the company pays corporate income tax")
     assert "below the legal cap (30% of EBITDA)" in hits[0][1]
@@ -234,3 +235,29 @@ def test_v062_single_loan_rows(sa062):
     labels = section1_labels(next(iter(sa062.docs.values())))
     assert "Group loans owed (L1), end of 2025" in labels
     assert "Group loans owed, end of 2025" not in labels and "Interest on group loans, a year" not in labels
+
+
+# ------------------------------------------------------------------ D-158: C1's loan is not L1
+
+def test_section2_covers_c1_when_largest_loan_is_domestic(largest_domestic):
+    doc = next(iter(largest_domestic.docs.values()))
+    assert [r[0] for r in rows(tables(section(doc, "2 "))[0])] == ["L2"]
+
+
+def test_section2_note_when_c1_is_not_l1(largest_domestic):
+    doc = next(iter(largest_domestic.docs.values()))
+    assert ("The test covers the largest loan from abroad, L2; the other group loan, L1, is not tested."
+            in norm(doc_text(doc)))
+
+
+# ------------------------------------------------------------------ D-157: lender's country not stated
+
+def test_country_not_stated_in_short(country_not_stated):
+    doc = next(iter(country_not_stated.docs.values()))
+    assert "the name and country of L1's group counterparty" in in_short(doc)
+
+
+def test_country_not_stated_section2_not_known(country_not_stated):
+    doc = next(iter(country_not_stated.docs.values()))
+    row = rows(tables(section(doc, "2 "))[0])[0]
+    assert row[0] == "L1" and row[-1].lower() == "not known"

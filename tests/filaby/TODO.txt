@@ -3,44 +3,88 @@
 # in the same commit. Never add a line to silence a test that used to pass.
 # Work through the groups in order; one group per commit.
 
-# 2. Section 2: only L1 is tested (D-152)
-test_company_document.py::test_section2_tests_only_l1[logistica]
-test_company_document.py::test_section2_note_names_untested_loan
 
-# 3. Section 1: rows as in the reference documents (total and "of which L1" only with more than one loan)
-test_company_document.py::test_section1_rows[example]
-test_company_document.py::test_section1_rows[envases]
-test_company_document.py::test_section1_rows[logistica]
-test_company_document.py::test_v062_single_loan_rows
+# ---- Added 11 December 2026 (course team), tests update 5: method specification v0.7, amended 11 December
+# ---- (D-163 to D-174). Replaces tests update 4, which was never installed. One group per commit, in order.
 
-# 4. Amounts: estimates in millions with one decimal
-test_company_document.py::test_no_amount_in_millions_with_three_decimals[envases]
-test_company_document.py::test_no_amount_in_millions_with_three_decimals[logistica]
-test_company_document.py::test_in_short_tax_logistica_one_decimal
+# 18. D-163: the country page's row "Group counterparty's funding and tax (loans from abroad or from a country not
+#     stated)" counts the group loans from abroad and those whose lender's country is not stated; domestic loans
+#     are not in this row. D-171: a loan whose lender is not named is not listed in its "Where not found" cell (the
+#     row "Group counterparty named" already says so); with nothing left, the cell is "—". Spain: "2 of 3", "—"
 
-# 5. Purpose paragraph and "Not found in ..." sentence (general rules, no company names)
-test_company_document.py::test_no_purpose_year_prefix_or_none_stated[example]
-test_company_document.py::test_no_purpose_year_prefix_or_none_stated[logistica]
-test_company_document.py::test_purpose_example_sa
-test_company_document.py::test_purpose_logistica
+# 19. D-163, D-171, D-172: one line in the note below section 1 on loans from group counterparties in the home
+#     country: "Loans from group counterparties in Spain: 1 company, EUR [x] million owed; the interest is taxed in
+#     Spain (tax saving EUR [y] million; within a tax group, no tax is saved)." Where the tax saving is not known:
+#     "(tax saving: not known; [reason])", without the tax-group clause. Never "tax group: see note".
+#     "1 company" / "2 companies"; with no domestic loan: "Loans from group counterparties in [country]: none."
+
+# 20. Fixed wording on every page: the opening sentence (company documents and country page) and, on the company
+#     document, the sentence that the assessment does not judge whether interest rates are fair.
+
+# 21. Section 2 of the company document: a break-even stake above 100% reads "above 100% (not reached at any
+#     stake)" (no percentage); with more than one other group loan, the note is plural: "the other group loans,
+#     L2 and L3, are listed in the appendix" (and "..., are not tested" where C1's loan is not L1).
+
+# 22. Country page: with no deposit with a group counterparty abroad, the deposits block is one row reading "n.a."
+#     (not "none"), with no rows below it.
+
+# 23. D-165: the block heading reads "Loans from group counterparties, country not stated"; no section 1 block
+#     heading carries "(n companies)" or "(1 company)"; the note below the table names the companies behind each
+#     block (but see group 27 for blocks whose tax change is not known).
+
+# 24. D-172, country page, section 1 labels: "Tax saving in [country]: the interest is deducted from taxable
+#     profit"; "Tax on the interest abroad"; "Tax on the interest earned, in [country]"; "Tax saving abroad: the
+#     group counterparty deducts the same interest" ("the group counterparties deduct" for more than one);
+#     D-169: "Net change in tax collected, all countries" for both net rows.
+
+# 25. D-172 and D-173 on the company documents and in section 3 of the country page: "Corporate income tax saved by
+#     deducting that interest, a year"; "Does deducting the interest save tax in 2025?"; "whether L1 can be repaid
+#     early"; "Other terms: whether the position can be repaid early, and what happens to it if the company is
+#     sold."; "Not found: whether it can be repaid early, ..."; country page section 3: "Repaying early; what
+#     happens if the company is sold" and "Deducting the interest saves tax (tax paid; interest below the legal cap)".
+
+# 26. D-170: in section 1 of the country page, each block's % is of the current tax of the companies concerned
+#     (the borrowers in a loans block, the depositors in the deposits block). Column header "% of the corporate
+#     income tax of the companies concerned" (Germany: "% of the income taxes of the companies concerned"); the
+#     block's heading row names the base in the % column: "of [company]'s" or "of the [n] companies'" (n in words:
+#     two, three, ...). "n.a." where one of their tax figures is missing or their sum is not positive. The note
+#     gives the bases: "Percentages: of the corporate income tax paid for 2025 by the companies concerned[, ...]:
+#     the three companies EUR 198 million; Ejemplo Envases S.A. EUR 28 million." D-169: below the table, where a
+#     loans block has positions: "The group gets only its share of the tax saving, but bears all the tax on the
+#     interest." (no stakes, no pointer).
+
+# 27. D-171: a company is named in section 1, its note and the take-aways only where a tax change is computed for
+#     it; otherwise "one company" / "[n] companies". A block whose tax change is not known is its heading row (no
+#     base) and one row: "Tax change in [country] and abroad" | "not known" | "[reason]" (no countries row). In the
+#     note: "the deposit abroad: one company, EUR [x] million; the interest is not reported." The block "Loans
+#     from group counterparties, country not stated" has no row for the lender's tax; the note says "..., so the
+#     tax on the interest at the lender is not known."
+
+# 28. D-174: the take-aways report the break-even stake test only for loans whose result is known: "The
+#     break-even stake test covers each company's largest group loan from abroad (or its largest group loan where
+#     none is from abroad) where the tax the lender pays on the interest is published, together [x]% of the group
+#     loans by amount owed. We estimate that for [a]% of these loans, the group held more than the break-even
+#     stake, so they lowered the group's tax; for [b]% it held less, so they raised it." No share "not known";
+#     where no loan has a known result, neither sentence. Spain: 80%; 88%; 12%.
+
+
+# ---- Added 12 December 2026 (course team), tests update 6: the "In short" paragraph (D-175). One commit.
+
+# 29. D-175: the "In short" paragraph of the company document, five sentences in fixed wording (method
+#     specification, section "Company document" and "Fixed wording"; reference_v072/ for the Spain texts).
 test_company_document.py::test_in_short_not_found_example_sa
-test_company_document.py::test_maturity_example_sa
-test_build.py::test_no_company_names_in_engine
-
-# 6. Appendix: per euro of earnings for other positions; one deduction row (D-154)
-test_company_document.py::test_appendix_other_loans_logistica
-test_company_document.py::test_appendix_deduction_row[example]
-test_company_document.py::test_appendix_deduction_row[envases]
-test_company_document.py::test_appendix_deduction_row[logistica]
-
-# 7. Validity screen: "n.a." in the value-from-growth row (D-153)
-test_company_document.py::test_loss_validity_sentence
-
-# 8. "Unavailable" replaced by not found / n.a. (point 5)
-test_company_document.py::test_no_unavailable[example]
-test_company_document.py::test_no_unavailable[envases]
-test_company_document.py::test_no_unavailable[logistica]
-
-# 9. Country page wording (reference spain_page_body.tex)
-test_country.py::test_funding_row_label
-test_country.py::test_outcome_sentence_wording
+test_in_short.py::test_in_short_spain[example]
+test_in_short.py::test_in_short_spain[envases]
+test_in_short.py::test_in_short_spain[logistica]
+test_in_short.py::test_in_short_cases[loss]
+test_in_short.py::test_in_short_cases[country_not_stated]
+test_in_short.py::test_in_short_cases[deposits_gaps]
+test_in_short.py::test_in_short_cases[three_loans]
+test_in_short.py::test_in_short_cases[largest_domestic]
+test_in_short.py::test_opening_both
+test_in_short.py::test_on_net
+test_in_short.py::test_share_of_net_income
+test_in_short.py::test_loss_no_multiples_no_share
+test_in_short.py::test_deposit_tax_not_known
+test_in_short.py::test_purpose_stated_points_to_section_3
+test_in_short.py::test_flow_with_dividend_fact
