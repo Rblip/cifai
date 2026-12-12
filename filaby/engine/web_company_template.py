@@ -346,7 +346,7 @@ def company_web_document(c, document):
             if deposits and all(p.get("tax_home") is not None for p in deposits):
                 effects = [bounds(p["tax_home"]) for p in deposits]
                 tax_on_deposits = [sum(v[0] for v in effects),sum(v[1] for v in effects)]
-                deposit_tax_amount = money(tax_on_deposits)
+                deposit_tax_amount = money_no_trim(tax_on_deposits)
                 # D-172: use "the interest earned on D1" format
                 deposit_ids = [labels[p["id"]] for p in deposits if p["id"] in labels]
                 if deposit_ids and len(deposit_ids) == 1:
