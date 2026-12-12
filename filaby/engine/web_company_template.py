@@ -318,9 +318,15 @@ def company_web_document(c, document):
              f"Amounts in {cur}.",
              f"The assessment covers borrowing and deposits between {name} and companies in its group. "
              "L identifies a borrowing and D a deposit or loan made to a group counterparty. The main positions are the largest loan and the largest deposit. Other positions appear in the appendix."]
-    actions = ("borrowed from and placed funds with its group" if loans and deposits else
-               "borrowed from its group" if loans else "placed funds with its group" if deposits else "recorded no group positions")
-    short = [f"In short. The company {actions}."]
+    # D-175: Opening sentence
+    if loans and deposits:
+        short = ["In short: the company both borrows from its group and deposits cash with it."]
+    elif loans:
+        short = ["In short: the company borrows from its group."]
+    elif deposits:
+        short = ["In short: the company deposits cash with its group."]
+    else:
+        short = ["In short: the company has no group loans or deposits."]
     for group, symbol, noun in [(loans,"S","borrowings"),(deposits,"C","deposits")]:
         if not group:
             continue

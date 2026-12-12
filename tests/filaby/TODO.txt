@@ -81,7 +81,6 @@ test_in_short.py::test_in_short_cases[country_not_stated]
 test_in_short.py::test_in_short_cases[deposits_gaps]
 test_in_short.py::test_in_short_cases[three_loans]
 test_in_short.py::test_in_short_cases[largest_domestic]
-test_in_short.py::test_opening_both
 test_in_short.py::test_on_net
 test_in_short.py::test_share_of_net_income
 test_in_short.py::test_loss_no_multiples_no_share
