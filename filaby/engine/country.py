@@ -563,7 +563,7 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
            "tax_excluded": [c["name"] for c,t in zip(companies, tax_paid) if t is None],
            "effects": effects, "comparable_effects": comparable, "zero_contributions": zero_contributions,
            "sizes": sizes, "size_zero_contributions": size_zeros, "shares": shares, "share_excluded": share_excluded,
-           "tested_share": tested_share,
+           "tested_share": tested_share, "amounts": amounts, "all_loan_balance": all_loan_balance,
            "ratios": ratios, "movements": movements, "loan_increase": loan_change,
            "loan_increase_to_ebitda": ratio(loan_change, borrower_ebitda),
            "coverage": coverage, "all_positions": all_positions, "exclusions": exclusions, "interest_notes": hedge_notes,
@@ -708,8 +708,27 @@ def country_document(d, committees):
                               ("deposit", ("Deposits with counterparties abroad", "Tax collected at home", "Tax reduced abroad"))):
         e = d["effects"][direction]
         title, at_home, abroad = labels
-        notes.append(f"{title}: {len(e['firms'])} {'company' if len(e['firms']) == 1 else 'companies'}; counterparty countries: {', '.join(e['countries']) or 'none'}. "
-                     f"Interest for 2025: {span(e['interest'], .001)} million {currency}.")
+        # D-171: Check if all tax effects for this direction are not known
+        all_effects_unknown = (e["home"] is None or all(v is None for v in (e["home"] if isinstance(e["home"], (list, tuple)) else [e["home"]]))) and \
+                             (e["abroad"] is None or all(v is None for v in (e["abroad"] if isinstance(e["abroad"], (list, tuple)) else [e["abroad"]]))) and \
+                             (_net_for_print(e) is None)
+        if all_effects_unknown and direction == "deposit":
+            # For deposits with all unknown effects, use simplified note
+            # Use the deposit balance from all_positions
+            # The balances in all_positions are already in the country currency (FX applied in build_country)
+            deposit_positions = [(c,p) for c,p,_ in d.get("all_positions", []) if p["direction"] == "deposit"]
+            total_balance = sum(number(p.get("balance", {}).get(2025)) for c,p in deposit_positions if p.get("balance", {}).get(2025) is not None)
+            if total_balance and total_balance != 0:
+                balance_million = span(total_balance, .001)
+            else:
+                balance_million = "not known"
+            company_count = len(e['firms'])
+            company_text = "one company" if company_count == 1 else f"{company_count} companies"
+            note_text = f"the deposit abroad: {company_text}, EUR {balance_million} million; the interest is not reported."
+            notes.append(note_text)
+        else:
+            notes.append(f"{title}: {len(e['firms'])} {'company' if len(e['firms']) == 1 else 'companies'}; counterparty countries: {', '.join(e['countries']) or 'none'}. "
+                         f"Interest for 2025: {span(e['interest'], .001)} million {currency}.")
         comparable = d["comparable_effects"][direction]
         for label, printed, numerator in ((at_home, e["home"], comparable["home"]), (abroad, e["abroad"], comparable["abroad"]),
                                           ("Net across all countries", _net_for_print(e), _net_for_print(comparable))):
@@ -746,21 +765,44 @@ def country_document(d, committees):
     if missing_effect:
         notes.append("The country total adds companies with a complete figure for the relevant tax effect. If every potentially eligible company lacks it, the amount is unavailable.")
     notes.extend(d["interest_notes"])
+    # D-171: Add note for country-not-stated block
+    unknown_loans = [(c,p) for c,p,_ in d["all_positions"] if p["direction"] == "loan" and not code(p.get("country"))
+                     and _booking(p, home) == home]
+    if unknown_loans:
+        # The note should end with "so the tax on the interest at the lender is not known"
+        notes.append("Loans from group counterparties, country not stated, so the tax on the interest at the lender is not known.")
     shares = d["shares"]
     tested_share = d.get("tested_share")
     if shares["above"] is not None:
         # D-152: Report tested share and shares over tested loans only
         if tested_share is not None:
-            # D-158: wording update
-            sentence = (f"The break-even stake test covers each company's largest group loan from abroad (or its largest group loan where none is from abroad), together {span(tested_share, 100, 1, '%')} of the group loans by amount owed. "
-                        f"We estimate that for {span(shares['above'], 100, 0, '%')} of the loans tested, the group held more than the break-even stake, so these loans lowered the group's tax. "
-                        f"For {span(shares['below'], 100, 0, '%')} it held less, so they raised it. "
-                        f"For {span(shares['unknown'], 100, 0, '%')}, computing the break-even stake would require information not found in the published reports.")
-            # Save sentence for take-aways
-            d["takeaway_sentence"] = sentence
+            # D-174: Only report for loans where tax the lender pays is published
+            # Calculate shares relative to known results only
+            amounts = d.get("amounts", {})
+            known_balance = (amounts.get("above", 0) or 0) + (amounts.get("below", 0) or 0) + (amounts.get("equal", 0) or 0)
+            if known_balance > 0:
+                known_shares = {k: ratio(v, known_balance) for k, v in amounts.items() if k != "unknown"}
+            else:
+                known_shares = {}
+            
+            # D-158/D-174: wording update - only report known results
+            if known_balance > 0:
+                # D-174: Use the ratio of known results to all loans
+                all_loan_balance = d.get("all_loan_balance")
+                known_share = ratio(known_balance, all_loan_balance) if all_loan_balance and all_loan_balance > 0 else None
+                sentence = (f"The break-even stake test covers each company's largest group loan from abroad (or its largest group loan where none is from abroad) where the tax the lender pays on the interest is published, together {span(known_share, 100, 1, '%')} of the group loans by amount owed. "
+                            f"We estimate that for {span(known_shares.get('above', 0), 100, 0, '%')} of these loans, the group held more than the break-even stake, so they lowered the group's tax; "
+                            f"for {span(known_shares.get('below', 0), 100, 0, '%')} it held less, so they raised it.")
+                # Save sentence for take-aways
+                d["takeaway_sentence"] = sentence
+            else:
+                # No known results
+                sentence = "The break-even stake test covers each company's largest group loan from abroad (or its largest group loan where none is from abroad) where the tax the lender pays on the interest is published, but no results are known."
+                d["takeaway_sentence"] = sentence
         else:
+            # D-174: No tested share, but still use the new wording
             sentence = (f"By amount owed on all group loans at year-end, the group held more than the break-even stake for {span(shares['above'], 100, 0, '%')}, "
-                        f"less for {span(shares['below'], 100, 0, '%')}, and the result was undetermined for {span(shares['unknown'], 100, 0, '%')}.")
+                        f"less for {span(shares['below'], 100, 0, '%')}, and the result was undetermined for {span(shares.get('equal', 0), 100, 0, '%')}. ")
         if shares.get("equal"):
             sentence += f" The stakes were equal for {span(shares['equal'], 100, 0, '%')}."
         notes.append(sentence)

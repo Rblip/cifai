@@ -361,6 +361,30 @@ def tax_table(d, loan_amounts):
             title_suffix = "none known"
         elif k == "deposit" and not has_abroad_deposits:
             title_suffix = "n.a."
+        # D-171: Check if all tax effects for this block are not known
+        # This happens when interest is not reported for deposits or loans
+        all_effects_unknown = False
+        def is_unknown(cell):
+            # effect_cell returns either a string or a dict with 'text' key
+            if isinstance(cell, dict):
+                return cell.get("text") == "not known"
+            return cell == "not known"
+        
+        if k == "deposit":
+            # For deposits, check if all home, abroad, and net effects are None/not known
+            effects = d["effects"]["deposit"]
+            if (is_unknown(effect_cell(d, "deposit", "home")) and 
+                is_unknown(effect_cell(d, "deposit", "abroad")) and
+                is_unknown(effect_cell(d, "deposit", "net"))):
+                all_effects_unknown = True
+        elif k == "loan":
+            # For loans, similar check (though this case is less common)
+            effects = d["effects"]["loan"]
+            if (is_unknown(effect_cell(d, "loan", "home")) and 
+                is_unknown(effect_cell(d, "loan", "abroad")) and
+                is_unknown(effect_cell(d, "loan", "net"))):
+                all_effects_unknown = True
+        
         # D-170: Add base text to percentage column in heading row
         if k == "loan":
             firms = set(d["effects"]["loan"]["firms"])  # Ensure it's a set
@@ -370,7 +394,12 @@ def tax_table(d, loan_amounts):
                 firms = firms | unknown_firms
         else:
             firms = set(d["effects"]["deposit"]["firms"])  # Ensure it's a set
-        base = base_text(firms)
+        # D-171: For blocks with all unknown effects, use empty base
+        if all_effects_unknown:
+            base = ""
+        else:
+            base = base_text(firms)
+        
         rows.extend([[title, title_suffix, base]])
         # D-157: If there are loans whose country is not stated, add a block for them
         # D-165: Block heading without company count
@@ -390,15 +419,32 @@ def tax_table(d, loan_amounts):
                 rows.append([home, span(amount_val, 1, 1, "", signed=True), span(pct_val, 1, 1, "%", signed=True)])
             else:
                 rows.append([home, "not available", ""])
-            rows.append(["Tax collected by the group counterparty", "not known", ""])
-        # D-160: Only add COUNTERPARTIES row if there are countries or unknown loans to display
-        # D-22: For deposits, also skip COUNTERPARTIES row when there are no deposits abroad (title_suffix is "n.a.")
-        if k == "loan" or (k == "deposit" and title_suffix not in ("none", "n.a.")):
-            rows.append([COUNTERPARTIES, location_cell(d,k), ""])
-        # D-169: Update net label
-        for side, label in (("home",home), ("abroad",abroad), ("net","Net change in tax collected, all countries")):
-            amount = loan_amounts[side] if k == "loan" and side in loan_amounts else effect_cell(d,k,side)
-            rows.append([label, amount, effect_cell(d,k,side,True)])
+            # D-171: No row for the lender's tax in country-not-stated block
+            # rows.append(["Tax collected by the group counterparty", "not known", ""])
+        # D-171: If all effects are unknown, add a single row for the block
+        # But skip for loans when there are unknown loans (handled by country-not-stated block)
+        if all_effects_unknown and not (k == "loan" and has_unknown_loans):
+            # Determine the reason - look at the first missing contribution
+            reason = "the interest is not reported"
+            if k == "deposit":
+                # Check the zero_contributions to find the reason
+                for record in d["zero_contributions"]["deposit"].get("home", []):
+                    if "interest" in record.get("fields", []):
+                        reason = "the interest is not reported"
+                        break
+            rows.append([f"Tax change in {d['name']} and abroad", "not known", reason])
+        else:
+            # D-160: Only add COUNTERPARTIES row if there are countries to display
+            # Skip for loans when title_suffix is "none known" (no abroad loans, only unknown)
+            # D-22: For deposits, also skip COUNTERPARTIES row when there are no deposits abroad (title_suffix is "n.a.")
+            if (k == "loan" and title_suffix != "none known") or (k == "deposit" and title_suffix not in ("none", "n.a.")):
+                rows.append([COUNTERPARTIES, location_cell(d,k), ""])
+            # D-169: Update net label
+            # Skip tax effect rows for loans when title_suffix is "none known" (handled by country-not-stated block)
+            for side, label in (("home",home), ("abroad",abroad), ("net","Net change in tax collected, all countries")):
+                amount = loan_amounts[side] if k == "loan" and side in loan_amounts else effect_cell(d,k,side)
+                if not (k == "loan" and title_suffix == "none known"):
+                    rows.append([label, amount, effect_cell(d,k,side,True)])
     return table("", ["", d["currency"] + " million", TAX_PERCENT_LABEL], rows)
 
 # 2. Use the same disclosure populations and financial units for country and

@@ -59,9 +59,6 @@
 #     note: "the deposit abroad: one company, EUR [x] million; the interest is not reported." The block "Loans
 #     from group counterparties, country not stated" has no row for the lender's tax; the note says "..., so the
 #     tax on the interest at the lender is not known."
-test_gaps.py::test_deposit_without_interest_is_not_known
-test_gaps.py::test_block_not_known_company_not_named
-test_country.py::test_country_not_stated_block
 
 # 28. D-174: the take-aways report the break-even stake test only for loans whose result is known: "The
 #     break-even stake test covers each company's largest group loan from abroad (or its largest group loan where
@@ -69,5 +66,4 @@ test_country.py::test_country_not_stated_block
 #     loans by amount owed. We estimate that for [a]% of these loans, the group held more than the break-even
 #     stake, so they lowered the group's tax; for [b]% it held less, so they raised it." No share "not known";
 #     where no loan has a known result, neither sentence. Spain: 80%; 88%; 12%.
-test_country.py::test_tested_share_and_outcomes
-test_country.py::test_outcome_sentence_wording
+
