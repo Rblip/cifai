@@ -170,6 +170,7 @@ def company_web_document(c, document):
     loans = ordered([p for p in positions_with_labels if p["direction"] == "loan"])
     deposits = ordered([p for p in positions_with_labels if p["direction"] == "deposit"])
     money = lambda x: f"{cur} {fmt(x, 1, .001, True)} million"
+    money_no_trim = lambda x: f"{cur} {fmt(x, 1, .001, False)} million"
     per = lambda x: scenarios(lambda a, b: a / b, x, shares)
     def show(value, formatter, why, causes, text=None):
         return formatter(value) if bounds(value) is not None else e.unavailable(why, causes, text)
@@ -360,7 +361,7 @@ def company_web_document(c, document):
     elif deposits and all(p.get("tax_home") is not None for p in deposits):
         effects = [bounds(p["tax_home"]) for p in deposits]
         tax_on_deposits = [sum(v[0] for v in effects),sum(v[1] for v in effects)]
-        short.append(f"Group deposit interest added an estimated {money(tax_on_deposits)} to domestic tax.")
+        short.append(f"Group deposit interest added an estimated {money_no_trim(tax_on_deposits)} to domestic tax.")
     if loans:
         years = [c["annual"][y].get("S") for y in (year-2,year-1,year)]
         if all(x is not None for x in years) and years[2] != years[1]:

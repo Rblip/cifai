@@ -16,7 +16,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from openpyxl import load_workbook
 
 
-TAX_PERCENT_LABEL = "% of reported domestic current income tax"
+TAX_PERCENT_LABEL = "% of the corporate income tax of the companies concerned"
 
 
 # 1. Read only the template's committee input cells, not the teams' personal details.
