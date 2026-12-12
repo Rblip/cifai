@@ -348,19 +348,22 @@ INPUTS = [
     ("Amounts and interest", None, None),
     ("Amount owed, each year", "amount", "1, 2"),
     ("Interest for the year", "interest", "1"),
-    ("Interest deductible (tax paid; interest below the legal cap)", "deduction", "1"),
+    # D-172: changed label
+    ("Deducting the interest saves tax (tax paid; interest below the legal cap)", "deduction", "1"),
     ("Group counterparty", None, None), ("Group counterparty named", "name", "1"),
     ("Its country", "country", "1"), ("Group counterparty's funding and tax (loans from abroad or from a country not stated)", "funding", "1"),
     ("Terms", None, None), ("Interest rate, or how it is set", "rate", "—"),
-    ("Maturity", "maturity", "—"), ("Ending early; what happens if the company is sold", "early", "—"),
+    # D-173: changed from "Ending" to "Repaying"
+    ("Maturity", "maturity", "—"), ("Repaying early; what happens if the company is sold", "early", "—"),
     ("Ownership and purpose", None, None), ("Parent's stake in the company", "stake", "1"),
     ("Purpose of new group loans", "purpose", "2")]
 DEPOSIT_INPUTS = [
     ("Amounts and interest", None, None), ("Amount, each year", "amount", "2"),
     ("Interest earned for the year", "interest", "1"), ("Group counterparty", None, None),
+    # D-173: changed from "Ending" to "Repaying"
     ("Group counterparty and its country", "identity", "1"), ("Terms", None, None),
     ("Interest rate, or how it is set", "rate", "—"), ("Notice for withdrawing", "maturity", "—"),
-    ("Ending early; what happens if the company is sold", "early", "—")]
+    ("Repaying early; what happens if the company is sold", "early", "—")]
 
 
 def entries(d, direction):
@@ -597,9 +600,10 @@ def overview_page(countries, overview_doc):
     rows = [["Companies"] + [str(len({c["name"] for c,p,f in entries(d,k)})) for d,k in columns],
             ["Loans and deposits assessed"] + [str(len(entries(d,k))) for d,k in columns],
             ["Stated in the reports searched, for how many of the loans and deposits"] + [""] * len(columns)]
+    # D-173: changed from "Ending" to "Repaying"
     for key,label in (("name","Group counterparty named"),("country","Its country"),("interest","Interest for the year"),
                       ("rate","Interest rate, or how it is set"),("maturity","Maturity, or notice for withdrawing"),
-                      ("early","Ending early; if the company is sold"),("funding","Group counterparty's funding and tax (loans from abroad or from a country not stated)")):
+                      ("early","Repaying early; if the company is sold"),("funding","Group counterparty's funding and tax (loans from abroad or from a country not stated)")):
         values = []
         for d,k in columns:
             if k=="deposit" and key=="funding":

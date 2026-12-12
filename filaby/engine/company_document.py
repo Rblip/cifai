@@ -203,7 +203,8 @@ def company_document(c, statement=None):
         if l1:
             l1_pos = l1[0]
             if l1_pos.get("terms", {}).get("ending_early", {}).get("value") == "NOT_FOUND":
-                not_found_items.append("whether L1 can be ended early")
+                # D-173: changed from "ended" to "repaid"
+                not_found_items.append("whether L1 can be repaid early")
             if l1_pos.get("terms", {}).get("sale", {}).get("value") == "NOT_FOUND":
                 parent_name = c.get("parent") or "the parent"
                 not_found_items.append(f"what happens to L1 if {parent_name} sells its stake")
@@ -494,7 +495,8 @@ def company_document(c, statement=None):
     if not main:
         details.append("The workbook records no main group positions.")
     # D-153: Add table note for Other terms column
-    details.insert(0, "Other terms: whether either side can end the position early, and what happens to it if the company is sold.")
+    # D-173: changed from "end" to "repaid"
+    details.insert(0, "Other terms: whether the position can be repaid early, and what happens to it if the company is sold.")
     cash_per_share = per_share(now.get("cash"))
     cash_detail = f", or {cur} {fmt(cash_per_share)} per share" if cash_per_share is not None else ""
     details.append(f"Cash and cash equivalents at year-end: {millions(now.get('cash'))}{cash_detail}. {source('cash_end')}")
@@ -552,7 +554,8 @@ def company_document(c, statement=None):
         if early.get("value") not in (None, "", "NOT_FOUND"):
             terms_found.append(f"{labels[p['id']]}: early repayment or withdrawal: {term(early)}")
         else:
-            terms_not_found.append(f"whether {label_it} can be ended early")
+            # D-173: changed from "ended" to "repaid"
+            terms_not_found.append(f"whether {label_it} can be repaid early")
         # Sale/change of control
         sale = p["terms"].get("sale") or {}
         if sale.get("value") not in (None, "", "NOT_FOUND"):
@@ -628,7 +631,8 @@ def company_document(c, statement=None):
         deduction_text = "yes: the company pays corporate income tax, and its interest is below the legal cap (30% of EBITDA)"
     else:
         deduction_text = usable_value or "Unavailable"
-    figures.append(["Does deducting the interest reduce tax in 2025?", deduction_text, source("cur_tax", "int_expense_total", "int_income_total")])
+    # D-172: changed from "reduce" to "save"
+    figures.append(["Does deducting the interest save tax in 2025?", deduction_text, source("cur_tax", "int_expense_total", "int_income_total")])
     
     sections.append(dict(heading="Appendix   Other loans and deposits",
         paragraphs=[] if smaller else ["There are no smaller positions to list."],

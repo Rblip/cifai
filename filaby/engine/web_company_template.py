@@ -365,7 +365,8 @@ def company_web_document(c, document):
     if loans:
         l1 = loans[0]
         if l1.get("terms", {}).get("ending_early", {}).get("value") == "NOT_FOUND":
-            not_found_items.append("whether L1 can be ended early")
+            # D-173: changed from "ended" to "repaid"
+            not_found_items.append("whether L1 can be repaid early")
         if l1.get("terms", {}).get("sale", {}).get("value") == "NOT_FOUND":
             parent_name = c.get("parent") or "the parent"
             not_found_items.append(f"what happens to L1 if {parent_name} sells its stake")
@@ -859,7 +860,8 @@ def company_web_document(c, document):
         if early.get("value") not in (None, "", "NOT_FOUND"):
             terms_found.append(f"{labels[p['id']]}: early repayment or withdrawal: {early.get('value')}")
         else:
-            terms_not_found.append(f"whether {label_it} can be ended early")
+            # D-173: changed from "ended" to "repaid"
+            terms_not_found.append(f"whether {label_it} can be repaid early")
         # Sale/change of control
         sale = p["terms"].get("sale") or {}
         if sale.get("value") not in (None, "", "NOT_FOUND"):
@@ -882,7 +884,8 @@ def company_web_document(c, document):
         terms_text = "Maturity and other terms."
     section3.append(_block("paragraph", terms_text))
     # D-153: Add table note for Other terms column
-    section3.append(_block("note", "Other terms: whether either side can end the position early, and what happens to it if the company is sold."))
+    # D-173: changed from "end" to "repaid"
+    section3.append(_block("note", "Other terms: whether the position can be repaid early, and what happens to it if the company is sold."))
     included=[p for p in deposits if str(p.get("included_in_cash") or "").upper()=="Y"]
     unknown_cash=[p for p in deposits if str(p.get("included_in_cash") or "").upper() not in ("Y","N")]
     cash=now.get("cash")
@@ -911,7 +914,8 @@ def company_web_document(c, document):
         deduction_text = "yes: the company pays corporate income tax, and its interest is below the legal cap (30% of EBITDA)"
     else:
         deduction_text = usable_value or "Unavailable"
-    figures.append(["Does deducting the interest reduce tax in 2025?", deduction_text,
+    # D-172: changed from "reduce" to "save"
+    figures.append(["Does deducting the interest save tax in 2025?", deduction_text,
                    local_source([e.record("cur_tax"),e.record("int_expense_total"),e.record("int_income_total")])])
     agreement=next((v for k,v in c["entities"].items() if k.startswith("agreement with")), {})
     if agreement.get("value") and "conflict" not in str(agreement["value"]).lower():

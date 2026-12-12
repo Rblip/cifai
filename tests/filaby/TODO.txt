@@ -42,19 +42,6 @@
 #     early"; "Other terms: whether the position can be repaid early, and what happens to it if the company is
 #     sold."; "Not found: whether it can be repaid early, ..."; country page section 3: "Repaying early; what
 #     happens if the company is sold" and "Deducting the interest saves tax (tax paid; interest below the legal cap)".
-test_company_document.py::test_in_short_not_found_example_sa
-test_company_document.py::test_in_short_logistica_purpose_is_found
-test_company_document.py::test_section3_title_and_columns[example]
-test_company_document.py::test_section3_title_and_columns[envases]
-test_company_document.py::test_section3_title_and_columns[logistica]
-test_company_document.py::test_maturity_example_sa
-test_company_document.py::test_appendix_deduction_row[example]
-test_company_document.py::test_appendix_deduction_row[envases]
-test_company_document.py::test_appendix_deduction_row[logistica]
-test_wording.py::test_deduction_answer[example]
-test_wording.py::test_deduction_answer[envases]
-test_wording.py::test_deduction_answer[logistica]
-test_country.py::test_d173_section3_rows
 
 # 26. D-170: in section 1 of the country page, each block's % is of the current tax of the companies concerned
 #     (the borrowers in a loans block, the depositors in the deposits block). Column header "% of the corporate
