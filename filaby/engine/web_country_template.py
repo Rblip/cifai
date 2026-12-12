@@ -300,10 +300,11 @@ def tax_table(d, loan_amounts):
     deposit_countries = d["effects"]["deposit"]["countries"]
     has_abroad_deposits = len(deposit_countries) > 0
     
-    for k,title,home,abroad in (("loan",LOANS, f"Tax reduced in {d['name']} by deducting the interest from taxable earnings",
-                                 "Tax collected abroad on the same interest"),
-                                ("deposit",DEPOSITS, f"Tax collected in {d['name']} on the interest earned",
-                                 "Tax reduced abroad by deducting the same interest")):
+    # D-172: Update section 1 labels
+    for k,title,home,abroad in (("loan",LOANS, f"Tax saving in {d['name']}: the interest is deducted from taxable profit",
+                                 "Tax on the interest abroad"),
+                                ("deposit",DEPOSITS, f"Tax on the interest earned, in {d['name']}",
+                                 "Tax saving abroad: the group counterparty deducts the same interest")):
         # D-157: If there are no loans from abroad but there are unknown loans, mark abroad as "none known"
         # D-22: For deposits, use "n.a." instead of "none"
         title_suffix = ""
@@ -335,7 +336,8 @@ def tax_table(d, loan_amounts):
         # D-22: For deposits, also skip COUNTERPARTIES row when there are no deposits abroad (title_suffix is "n.a.")
         if k == "loan" or (k == "deposit" and title_suffix not in ("none", "n.a.")):
             rows.append([COUNTERPARTIES, location_cell(d,k), ""])
-        for side, label in (("home",home), ("abroad",abroad), ("net","Net effect across all countries")):
+        # D-169: Update net label
+        for side, label in (("home",home), ("abroad",abroad), ("net","Net change in tax collected, all countries")):
             amount = loan_amounts[side] if k == "loan" and side in loan_amounts else effect_cell(d,k,side)
             rows.append([label, amount, effect_cell(d,k,side,True)])
     return table("", ["", d["currency"] + " million", TAX_PERCENT_LABEL], rows)
@@ -672,9 +674,10 @@ def overview_page(countries, overview_doc):
     loc = table("Countries of the group counterparties of the companies assessed",
                 ["Country","Corporate income tax rate","Loans and deposits","Funding of the group counterparty"],cp_rows)
     effects = []
-    for k,title,home,abroad in (("loan",LOANS,"Tax reduced in the country by deducting the interest","Tax collected abroad on the same interest"),
-                               ("deposit",DEPOSITS,"Tax collected in the country on the interest earned",
-                                "Tax reduced abroad: the group counterparties deduct the same interest")):
+    # D-172: Update section 1 labels
+    for k,title,home,abroad in (("loan",LOANS,"Tax saving in the country: the interest is deducted from taxable profit","Tax on the interest abroad"),
+                               ("deposit",DEPOSITS,"Tax on the interest earned, in the country",
+                                "Tax saving abroad: the group counterparties deduct the same interest")):
         effects.append([title]+[""]*len(names))
         effects.append([COUNTERPARTIES]+[location_cell(d,k) for d in countries])
         effects.append([home]+[effect_cell(d,k,"home",True,whole=k=="loan") for d in countries])

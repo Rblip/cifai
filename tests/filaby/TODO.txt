@@ -36,7 +36,6 @@
 #     profit"; "Tax on the interest abroad"; "Tax on the interest earned, in [country]"; "Tax saving abroad: the
 #     group counterparty deducts the same interest" ("the group counterparties deduct" for more than one);
 #     D-169: "Net change in tax collected, all countries" for both net rows.
-test_wording.py::test_country_rows
 
 # 25. D-172 and D-173 on the company documents and in section 3 of the country page: "Corporate income tax saved by
 #     deducting that interest, a year"; "Does deducting the interest save tax in 2025?"; "whether L1 can be repaid
@@ -69,7 +68,6 @@ test_country.py::test_d173_section3_rows
 test_country.py::test_d170_percent_column_header
 test_country.py::test_d170_block_bases
 test_country.py::test_d170_deposit_percentages
-test_country.py::test_d170_loan_percentages_unchanged
 test_country.py::test_d170_note_gives_bases
 test_country.py::test_d169_sentence_below_table
 
