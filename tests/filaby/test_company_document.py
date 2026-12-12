@@ -66,13 +66,13 @@ def test_no_unavailable(spain, name):
 def test_in_short_not_found_example_sa(spain):
     assert in_short(spain.doc("Example S.A.")).endswith(
         "Not found in the annual reports 2022–2025 and the company's announcements: a stated purpose of the "
-        "loans; whether L1 can be repaid early; what happens to L1 if Example Holding SE sells its stake.")
+        "rise in 2025; whether L1 can be repaid early; what happens to L1 if Example Holding SE sells its stake.")
 
 
 def test_in_short_logistica_purpose_is_found(spain):
     text = in_short(spain.doc("Ejemplo Logística S.A."))
     assert "Not found in" in text and "whether L1 can be repaid early" in text
-    assert "purpose" not in text
+    assert "a stated purpose of" not in text   # D-175: the purpose is stated; In short points to section 3
 
 
 def test_in_short_tax_logistica_one_decimal(spain):

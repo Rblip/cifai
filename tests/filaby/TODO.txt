@@ -67,3 +67,24 @@
 #     stake, so they lowered the group's tax; for [b]% it held less, so they raised it." No share "not known";
 #     where no loan has a known result, neither sentence. Spain: 80%; 88%; 12%.
 
+
+# ---- Added 12 December 2026 (course team), tests update 6: the "In short" paragraph (D-175). One commit.
+
+# 29. D-175: the "In short" paragraph of the company document, five sentences in fixed wording (method
+#     specification, section "Company document" and "Fixed wording"; reference_v072/ for the Spain texts).
+test_company_document.py::test_in_short_not_found_example_sa
+test_in_short.py::test_in_short_spain[example]
+test_in_short.py::test_in_short_spain[envases]
+test_in_short.py::test_in_short_spain[logistica]
+test_in_short.py::test_in_short_cases[loss]
+test_in_short.py::test_in_short_cases[country_not_stated]
+test_in_short.py::test_in_short_cases[deposits_gaps]
+test_in_short.py::test_in_short_cases[three_loans]
+test_in_short.py::test_in_short_cases[largest_domestic]
+test_in_short.py::test_opening_both
+test_in_short.py::test_on_net
+test_in_short.py::test_share_of_net_income
+test_in_short.py::test_loss_no_multiples_no_share
+test_in_short.py::test_deposit_tax_not_known
+test_in_short.py::test_purpose_stated_points_to_section_3
+test_in_short.py::test_flow_with_dividend_fact
