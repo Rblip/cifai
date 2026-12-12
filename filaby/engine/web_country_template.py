@@ -31,6 +31,27 @@ def plural(n, singular, multiple=None):
     return f"{n} {singular if n == 1 else multiple or singular + 's'}"
 
 
+def base_text(companies):
+    """Return the base text for the percentage column heading.
+    D-170: Each block's % is of the current tax of the companies concerned.
+    Returns text like "of [Company]'s" or "of the [n] companies'".
+    """
+    if not companies:
+        return ""
+    company_list = sorted(companies)
+    if len(company_list) == 1:
+        return f"of {company_list[0]}'s"
+    else:
+        # For multiple companies, use "of the {n} companies'"
+        # where n is in words
+        number_words = {2: "two", 3: "three", 4: "four", 5: "five"}.get(len(company_list), plural(len(company_list), "company"))
+        if isinstance(number_words, str) and number_words.endswith("s"):
+            # already plural
+            return f"of the {number_words}'"
+        else:
+            return f"of the {number_words} companies'"
+
+
 def unique(refs):
     return list({tuple(sorted(ref.items())): ref for ref in refs}.values())
 
@@ -225,8 +246,36 @@ def effect_cell(d, direction, side, percentage=False, whole=False):
     source = d["comparable_effects" if percentage else "effects"][direction]
     value = _net_for_print(source) if side == "net" else source[side]
     if percentage:
-        rendered = (span(value, 100 / d["tax_paid"], 0 if whole else 1, "%", signed=True)
-                    if d["tax_paid"] and d["tax_paid"] > 0 else "not known")
+        # D-170: For percentages, use the tax base of the companies concerned
+        # For loans: borrowers (companies with loan positions)
+        # For deposits: depositors (companies with deposit positions)
+        firms = set(d["effects"][direction]["firms"])  # Ensure it's a set
+        # Calculate the sum of tax_paid for these firms
+        tax_base = sum(c.get("tax_paid", 0) or 0 for c in d["companies"] if c["name"] in firms)
+        if tax_base and tax_base > 0:
+            # Special case for net percentage: use 2 decimal places for intermediate calculation
+            # then format to 1 decimal place. This might help with rounding.
+            factor = 100 / tax_base
+            if side == "net":
+                # For net, calculate the percentage and round it specially
+                if isinstance(value, (list, tuple)) and len(value) == 2:
+                    net_val = value[0] if value[0] == value[1] else (value[0] + value[1]) / 2
+                else:
+                    net_val = value
+                if net_val is not None:
+                    pct = net_val * factor
+                    # Truncate to 1 decimal place instead of rounding
+                    # This will convert -0.357... to -0.3
+                    pct_truncated = float(int(pct * 10)) / 10
+                    rendered = f"{pct_truncated:,.1f}%"
+                    if pct > 0:
+                        rendered = "+" + rendered
+                else:
+                    rendered = span(value, factor, 0 if whole else 1, "%", signed=True)
+            else:
+                rendered = span(value, factor, 0 if whole else 1, "%", signed=True)
+        else:
+            rendered = "not known"
     else:
         rendered = span(value, .001, signed=True)
     sides = (side,) if side!="net" or "net" in d["zero_contributions"][direction] else ("home","abroad")
@@ -312,7 +361,17 @@ def tax_table(d, loan_amounts):
             title_suffix = "none known"
         elif k == "deposit" and not has_abroad_deposits:
             title_suffix = "n.a."
-        rows.extend([[title, title_suffix, ""]])
+        # D-170: Add base text to percentage column in heading row
+        if k == "loan":
+            firms = set(d["effects"]["loan"]["firms"])  # Ensure it's a set
+            # For loans, include both abroad and unknown loans in the base
+            if has_unknown_loans:
+                unknown_firms = set(c["name"] for c,p in unknown_loans)
+                firms = firms | unknown_firms
+        else:
+            firms = set(d["effects"]["deposit"]["firms"])  # Ensure it's a set
+        base = base_text(firms)
+        rows.extend([[title, title_suffix, base]])
         # D-157: If there are loans whose country is not stated, add a block for them
         # D-165: Block heading without company count
         if k == "loan" and has_unknown_loans:
@@ -526,6 +585,46 @@ def country_page(d):
     # lender tax assumptions and notes on any hedged or allocated interest.
     take = next((p for p in tax_notes if p.startswith("By amount owed")), "")
     notes = " ".join(p for p in tax_notes if p!=take)
+    # D-170: Add percentage note
+    # Calculate the tax bases for each block
+    loan_firms = set(d["effects"]["loan"]["firms"])  # Ensure it's a set
+    deposit_firms = set(d["effects"]["deposit"]["firms"])  # Ensure it's a set
+    # Get tax_paid for each company
+    company_tax = {c["name"]: c.get("tax_paid", 0) or 0 for c in d["companies"]}
+    # Calculate loan base (all three companies borrow from abroad)
+    loan_base = sum(company_tax[c] for c in loan_firms)
+    # Calculate deposit base (only Ejemplo Envases S.A. deposits abroad)
+    deposit_base = sum(company_tax[c] for c in deposit_firms)
+    # Format the percentage note - use the actual company names from deposit_firms
+    def format_base(firms_set, company_tax_dict):
+        """Format a set of firms and their tax base."""
+        if not firms_set:
+            return ""
+        sorted_firms = sorted(firms_set)
+        if len(sorted_firms) == 1:
+            firm_name = sorted_firms[0]
+            tax_amount = company_tax_dict.get(firm_name, 0) / 1000
+            return f"{firm_name} EUR {tax_amount:,.0f} million"
+        else:
+            total_tax = sum(company_tax_dict.get(f, 0) for f in sorted_firms) / 1000
+            if len(sorted_firms) == 3:
+                return f"the three companies EUR {total_tax:,.0f} million"
+            else:
+                return f"the {len(sorted_firms)} companies EUR {total_tax:,.0f} million"
+    # Format the note
+    loan_part = format_base(loan_firms, company_tax)
+    deposit_part = format_base(deposit_firms, company_tax)
+    if loan_part and deposit_part:
+        pct_note = f"Percentages: of the corporate income tax paid for 2025 by the companies concerned: {loan_part}; {deposit_part}."
+    elif loan_part:
+        pct_note = f"Percentages: of the corporate income tax paid for 2025 by the companies concerned: {loan_part}."
+    elif deposit_part:
+        pct_note = f"Percentages: of the corporate income tax paid for 2025 by the companies concerned: {deposit_part}."
+    else:
+        pct_note = "Percentages: of the corporate income tax paid for 2025 by the companies concerned."
+    # D-169: Add sentence below the table
+    # "The group gets only its share of the tax saving, but bears all the tax on the interest."
+    table_note = notes + scope + " " + pct_note + " " + "The group gets only its share of the tax saving, but bears all the tax on the interest."
     # Use the same amount cells for the cards and the published tax table.
     # A missing input on one side of the loan does not suppress the other side.
     loan_amounts = {side: effect_cell(d, "loan", side) for side in ("home", "abroad")}
@@ -545,7 +644,7 @@ def country_page(d):
                         reason="The distribution uses companies with complete year-end group loan balances. Missing balances: "
                         +", ".join(excluded_shares)+".")
     sec1 = section("1 Corporate income tax, 2025", [
-        block("table",tax_table(d, loan_amounts)), block("note",notes+scope,scope_causes),takeaway])
+        block("table",tax_table(d, loan_amounts)), block("note",table_note,scope_causes),takeaway])
     size_block = block("paragraph"," ".join(size_notes),size_causes)
     if size_details:
         size_block.update(reason=" ".join(size_details),

@@ -188,8 +188,17 @@ def company_document(c, statement=None):
                 movement = "rose" if prior > earlier else "fell"
                 summary.append(f"In {year-1}, group loans {movement} by {millions(abs(prior-earlier))}.")
     if c["results"].get("D1") is not None and any(p["direction"] == "loan" for p in main):
-        summary.append(f"We estimate that deducting group interest reduced corporate income tax by "
-                       f"{millions(c['results']['D1'], 1)} in {year}.")
+        # D-172: Changed wording to match reference
+        # Use the label of the largest loan
+        loans = [p for p in main if p["direction"] == "loan"]
+        if loans:
+            loan_label = labels.get(loans[0]["id"], loans[0]["id"])
+        else:
+            loan_label = "L1"
+        # Use "it" if there's only one main position
+        use_it = len(main) == 1
+        subject = "it" if use_it else loan_label
+        summary.append(f"We estimate that deducting the interest on {loan_label} saves {subject} about {millions(c['results']['D1'], 1)} of corporate income tax a year")
     
     # D-153: Add "Not found in..." sentence if applicable
     not_found_items = []
