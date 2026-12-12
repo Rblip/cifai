@@ -327,19 +327,70 @@ def company_web_document(c, document):
         short = ["In short: the company deposits cash with its group."]
     else:
         short = ["In short: the company has no group loans or deposits."]
-    for group, symbol, noun in [(loans,"S","borrowings"),(deposits,"C","deposits")]:
-        if not group:
-            continue
-        if now.get(symbol) is not None:
-            detail = f"Year-end group {noun} totalled {money(now[symbol])}"
-            if per(now[symbol]) is not None:
-                detail += f", or {cur} {fmt(per(now[symbol]))} per share"
-                if symbol == "S" and eps and eps > 0:
-                    detail += f" ({fmt(divide(per(now[symbol]),eps),1)} times basic earnings per share)"
-            short.append(detail + ".")
-        else:
-            known = [p for p in group if bounds(p["balance"].get(year))]
-            short.append(f"The workbook establishes year-end balances for {len(known)} of {len(group)} {noun}.")
+    
+    # D-175: Sentence 2 - Amounts
+    # Check for loss per share
+    eps_bounds = bounds(eps) if eps is not None else None
+    has_loss = eps_bounds is not None and eps_bounds[1] <= 0
+    
+    if loans and deposits:
+        # Both loan and deposit
+        total_loan = now.get("S")
+        total_dep = now.get("C")
+        if total_loan is not None and total_dep is not None:
+            loan_ps = per(total_loan)
+            dep_ps = per(total_dep)
+            
+            # Build sentence parts
+            parts = [f"It owes its group {cur} {fmt(loan_ps, 2, 1, True)} per share"]
+            if not has_loss:
+                loan_multiples = divide(loan_ps, eps) if eps else None
+                if loan_multiples is not None:
+                    parts[-1] += f", {fmt(loan_multiples, 1)} times its earnings per share"
+            parts[-1] += ","
+            parts.append(f"and has deposits of {cur} {fmt(dep_ps, 2, 1, True)} per share with the group")
+            if not has_loss:
+                dep_multiples = divide(dep_ps, eps) if eps else None
+                if dep_multiples is not None:
+                    parts[-1] += f", {fmt(dep_multiples, 1)} times"
+            parts[-1] += "."
+            
+            # On net
+            net_ps = divide(total_loan - total_dep, shares) if shares is not None else None
+            if net_ps is not None:
+                net_val = bounds(net_ps)
+                if net_val is not None:
+                    net_value = net_val[0] if net_val[0] == net_val[1] else (net_val[0] + net_val[1]) / 2
+                    if net_value > 0:
+                        parts.append(f"On net, the company owes the group {cur} {fmt(net_ps, 2, 1, True)} per share.")
+                    elif net_value < 0:
+                        parts.append(f"On net, the group owes the company {cur} {fmt(-net_ps, 2, 1, True)} per share.")
+            
+            short.append(" ".join(parts))
+    elif loans:
+        # Only loan
+        total_loan = now.get("S")
+        if total_loan is not None:
+            loan_ps = per(total_loan)
+            parts = [f"It owes its group {cur} {fmt(loan_ps, 2, 1, True)} per share"]
+            if not has_loss:
+                loan_multiples = divide(loan_ps, eps) if eps else None
+                if loan_multiples is not None:
+                    parts[-1] += f", {fmt(loan_multiples, 1)} times its earnings per share"
+            parts[-1] += "."
+            short.append(" ".join(parts))
+    elif deposits:
+        # Only deposit
+        total_dep = now.get("C")
+        if total_dep is not None:
+            dep_ps = per(total_dep)
+            parts = [f"It has deposits of {cur} {fmt(dep_ps, 2, 1, True)} per share with the group"]
+            if not has_loss:
+                dep_multiples = divide(dep_ps, eps) if eps else None
+                if dep_multiples is not None:
+                    parts[-1] += f", {fmt(dep_multiples, 1)} times its earnings per share"
+            parts[-1] += "."
+            short.append(" ".join(parts))
     if loans and c["results"].get("D1") is not None:
         # D-172: new wording
         num_loans = len(loans)

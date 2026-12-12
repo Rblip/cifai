@@ -81,9 +81,7 @@ test_in_short.py::test_in_short_cases[country_not_stated]
 test_in_short.py::test_in_short_cases[deposits_gaps]
 test_in_short.py::test_in_short_cases[three_loans]
 test_in_short.py::test_in_short_cases[largest_domestic]
-test_in_short.py::test_on_net
 test_in_short.py::test_share_of_net_income
-test_in_short.py::test_loss_no_multiples_no_share
 test_in_short.py::test_deposit_tax_not_known
 test_in_short.py::test_purpose_stated_points_to_section_3
 test_in_short.py::test_flow_with_dividend_fact
