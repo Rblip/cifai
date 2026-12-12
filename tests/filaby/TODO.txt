@@ -45,9 +45,6 @@ test_wording.py::test_country_rows
 #     happens if the company is sold" and "Deducting the interest saves tax (tax paid; interest below the legal cap)".
 test_company_document.py::test_in_short_not_found_example_sa
 test_company_document.py::test_in_short_logistica_purpose_is_found
-test_company_document.py::test_section1_rows[example]
-test_company_document.py::test_section1_rows[envases]
-test_company_document.py::test_section1_rows[logistica]
 test_company_document.py::test_section3_title_and_columns[example]
 test_company_document.py::test_section3_title_and_columns[envases]
 test_company_document.py::test_section3_title_and_columns[logistica]
@@ -55,8 +52,6 @@ test_company_document.py::test_maturity_example_sa
 test_company_document.py::test_appendix_deduction_row[example]
 test_company_document.py::test_appendix_deduction_row[envases]
 test_company_document.py::test_appendix_deduction_row[logistica]
-test_gaps.py::test_rate_before_swaps_interest_estimated
-test_gaps.py::test_section1_rows_with_one_deposit
 test_wording.py::test_deduction_answer[example]
 test_wording.py::test_deduction_answer[envases]
 test_wording.py::test_deduction_answer[logistica]
