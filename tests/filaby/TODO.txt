@@ -104,22 +104,3 @@
 
 # 37. D-179: overview page 1 in fixed form (About this overview, key findings, "1 Who is on the other side?",
 #     "2 What the reports do not state about the loans and deposits"); no header cards, "In short", "Scope and method".
-test_update9_pages.py::test_overview_sections
-test_update9_pages.py::test_overview_opening_and_about
-test_update9_pages.py::test_key_findings
-test_update9_pages.py::test_who_is_on_the_other_side
-test_update9_pages.py::test_what_the_reports_do_not_state
-
-# ---- Added 13 December 2026 (course team), tests update 9b. Before group 37.
-
-# 35b. D-180, follow-up after the course team looked at the PDFs of group 35: no overlapping texts (a wrapped
-#     sublabel ran into the next row's label; the ladder's company names lay on top of each other); every text
-#     within the drawing, the drawing at most 480 pt wide (results were cut off at the page edge); the ladder's
-#     company lines drawn after (on top of) the tracks; the ladder shows each row's reference and countries; the
-#     per-loan chart shows each row's sublabel.
-test_pdf_chart_layout2.py::test_no_overlapping_texts[loans]
-test_pdf_chart_layout2.py::test_no_overlapping_texts[ladder]
-test_pdf_chart_layout2.py::test_texts_within_the_drawing[loans]
-test_pdf_chart_layout2.py::test_texts_within_the_drawing[ladder]
-test_pdf_chart_layout2.py::test_ladder_lines_on_top_of_the_tracks
-test_pdf_chart_layout2.py::test_ladder_shows_references_and_countries

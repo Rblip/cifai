@@ -270,15 +270,17 @@ def write_report_pdf(report_document, output, *, dataset=None, font_directory=No
     if isinstance(intro, str):
         intro = [intro]
     sections = doc.get("sections", [])
-    lead = next((p for p in list(intro) + [b for s in sections for b in s.get("blocks", [])]
-                 if re.match(r"^(?:In short|Take[- ]aways)[:.]\s*", _text(p), re.I)), None)
+    overview = doc.get("kind") == "overview"
+    # D-175, D-179: "In short" stays one paragraph ("In short: the company ..."); the overview has no lead and no
+    # "Scope and method": its take-aways stay in section 3 and its intro is printed as it is.
+    lead = None if overview else next((p for p in list(intro) + [b for s in sections for b in s.get("blocks", [])]
+                                       if re.match(r"^In short[:.]\s*", _text(p), re.I)), None)
     if lead is not None:
-        page.add("In short", "heading")
-        lead_text = re.sub(r"^(?:In short|Take[- ]aways)[:.]\s*", "", _text(lead), flags=re.I)
-        page.add({**lead, "text": lead_text, "runs": []} if isinstance(lead, dict) else lead_text)
+        page.add(lead)
     context = [p for p in intro if p is not lead]
     if context:
-        page.add("Scope and method", "heading")
+        if not overview:
+            page.add("Scope and method", "heading")
         for p in context:
             page.add(p)
     for section in list(sections) + list(doc.get("supplements") or []):
@@ -287,10 +289,16 @@ def write_report_pdf(report_document, output, *, dataset=None, font_directory=No
         if blocks is None:
             blocks = [*section.get("paragraphs", []), *[{"type":"table", "table":t} for t in section.get("tables", [])],
                       *[{"type":"note", "text":p} for p in section.get("notes", [])]]
+        findings = [b for b in blocks if isinstance(b, dict) and b.get("type") == "finding"]
+        if findings:   # D-179: key findings as cards, the figure large and the text below
+            page.grid([[[page.text(b.get("figure", ""), "metric"), page.text(b.get("text", ""), "cell")]
+                        for b in findings]], [1] * len(findings))
         for block in blocks:
             if block is lead:
                 continue
             kind = block.get("type") if isinstance(block, dict) else "paragraph"
+            if kind == "finding":
+                continue
             if kind == "table":
                 page.table(block["table"])
             elif kind == "chart":

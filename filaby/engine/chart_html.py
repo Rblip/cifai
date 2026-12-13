@@ -122,7 +122,7 @@ def _html_ladder_row(chart, row, companies):
             if country.get('approx'):
                 name = f"≈ {name}"
             country_spans.append(f'<span class="{" ".join(classes)}">{html.escape(name)}</span>')
-        country_html = f'<span class="fl-sub">{"".join(country_spans)}</span>'
+        country_html = f'<span class="fl-sub">{", ".join(country_spans)}</span>'
     
     # Result class
     result_class = 'fl-no' if 'no stake is enough' in result else ''

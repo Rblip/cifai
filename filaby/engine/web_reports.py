@@ -114,10 +114,7 @@ def build_bundle(documents, companies, countries, checks, coverage, example, com
             page.update(name=c["name"], country=c["country"], currency=c["currency"])
         else:
             page.update(name="Overview", country="", currency="")
-            page["metrics"] = [
-                dict(label="Company workbooks", value=str(len(companies)), detail="Included in this run"),
-                dict(label="Country pages", value=str(len(countries)), detail=" · ".join(c["name"] for c in countries)),
-                dict(label="Group positions", value=str(sum(len(c["positions"]) for c in companies)), detail="Loans and deposits recorded")]
+            page["metrics"] = []          # D-179: no header cards on the overview
         report["documents"].append(page)
     from workbook_input_checks import check_workbooks
     inputs = [c["path"] for c in companies] + list(committees["files"].values())

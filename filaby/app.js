@@ -440,8 +440,17 @@ function paragraph(value,note = false) {
 function sectionBody(s) {
   const block = element("section", s.new_page ? "results-section page-start" : "results-section",element("h2","",s.heading || "Results"));
   if (Array.isArray(s.blocks)) {
+    const findings = s.blocks.filter(b => b.type === "finding");
+    if (findings.length) block.append(metrics(findings.map(b => ({label: b.text, value: b.figure}))));
     for (const b of s.blocks) {
-      if (b.type === "table" && b.table) block.append(wrapTable(b.table,s.heading,true));
+      if (b.type === "finding") continue;
+      if (b.type === "chart" && present(b.html)) {
+        // D-178: the engine's chart html; its look comes from assets/filaby-charts.css.
+        const holder = element("div","chart");
+        holder.innerHTML = b.html;
+        block.append(holder);
+      }
+      else if (b.type === "table" && b.table) block.append(wrapTable(b.table,s.heading,true));
       else if (present(b.text) || b.runs?.length) block.append(paragraph(b,b.type === "note"));
     }
   } else {
@@ -570,7 +579,9 @@ function reportPage(doc) {
   const sections = collection(doc.sections);
   const leadPattern = /^(?:In short|Take[- ]aways)[:.]\s*/i;
   const isLead = p => leadPattern.test(String(p?.text ?? p ?? ""));
-  const lead = intro.find(isLead) || sections.flatMap(s => collection(s.blocks)).find(isLead);
+  // D-179: the overview has no lead; its take-aways stay in section 3 and its intro is shown as it is.
+  const overview = doc.kind === "overview";
+  const lead = overview ? undefined : (intro.find(isLead) || sections.flatMap(s => collection(s.blocks)).find(isLead));
   if (lead) {
     const value = typeof lead === "string" ? {text:lead} : {...lead};
     value.text = String(value.text || "").replace(leadPattern,"");
@@ -590,7 +601,7 @@ function reportPage(doc) {
   if (context.length) {
     const detail = element("div");
     for (const p of context) detail.append(paragraph(p,p?.type === "note"));
-    body.append(disclosure("Scope and method",detail));
+    body.append(overview ? detail : disclosure("Scope and method",detail));
   }
   for (const s of sections) {
     const adjusted = lead && s.blocks?.includes(lead) ? {...s,blocks:s.blocks.filter(b => b !== lead)} : s;

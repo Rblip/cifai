@@ -1063,6 +1063,97 @@ def country_page(d):
 
 # 3. Overview reference values originate in the committee and country calculations.
 # Switch their orientation to one column per country without aggregating currencies.
+# D-179: overview page 1 in fixed form, over all loans and deposits existing at the end of 2025.
+OVERVIEW_ABOUT = ("About this overview. It summarizes the country pages. Assessed were {companies}, each controlled by a "
+                  "parent company heading a multinational group; each company was invited to comment before "
+                  "publication. A group loan is money a company owes to another company of its group; a deposit is "
+                  "cash it places with one, e.g. in a cash pool. The group counterparty is the company of the same "
+                  "group on the other side. We analysed {loans} and {deposits} existing at the end of 2025; several "
+                  "loans with the same group counterparty count as one. In brackets: the number of loans or deposits "
+                  "behind a figure.")
+FINDING_TEXTS = (
+    ("early", "all", "loans and deposits: the reports state what happens to it if the company is sold or it is repaid early ({n})."),
+    ("funding", "funding", "loans from abroad or from a country not stated: the reports found state how the lender is funded, which affects the tax it pays on the interest ({n})."),
+    ("interest", "all", "loans and deposits: the interest for the year is reported for the position itself ({n})."))
+WHO_ROWS = (("named", "name", "all"), ("its country stated", "country", "all"),
+            ("its funding and tax published (loans from abroad or from a country not stated)", "funding", "funding"))
+GAP_ROWS = (("early", "What happens if the company is sold, or the position is repaid early"),
+            ("interest", "The interest for the year on the position itself"),
+            ("rate", "The interest rate, or how it is set"),
+            ("maturity", "Maturity, or notice for withdrawing"))
+GAPS_INTRO = "The items not stated most often, loans and deposits together, ranked by how often they occur:"
+SOURCES_NOTE = ("Reports searched: annual reports, single-entity accounts and announcements of the companies, and the "
+                "published accounts of the group counterparties. Counted over loans and deposits existing at the end "
+                "of 2025.")
+
+
+def _funding_positions(d):
+    home = d["country"]
+    return [(c,p,f) for c,p,f in entries(d,"loan") if not code(p.get("country")) or code(p.get("country")) != home]
+
+
+def _stated_count(positions, key):
+    """How many positions state `key` in full (stated in part counts as not stated)."""
+    field = "name" if key == "name" else key
+    n = 0
+    for c,p,f in positions:
+        status = f.get(field) if key in ("name","country") else assessment(c,p,f,key)[0]
+        n += status == "stated"
+    return n
+
+
+def _scope(d, which):
+    return entries(d,"loan") + entries(d,"deposit") if which == "all" else _funding_positions(d)
+
+
+def _count_cells(countries, key, which, together_suffix=True):
+    per = [(_stated_count(_scope(d,which),key), len(_scope(d,which))) for d in countries]
+    k, n = sum(a for a,_ in per), sum(b for _,b in per)
+    if len(countries) == 1:
+        return [f"{k} of {n} ({n})"], k, n
+    return [f"{a} of {b}" for a,b in per] + [f"{k} of {n} ({n})"], k, n
+
+
+def _overview_page1(countries):
+    names = [d["name"] for d in countries]
+    def listing(xs):
+        return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+    per_country = [f"{len(d['companies'])} listed {'company' if len(d['companies'])==1 else 'companies'} in {d['name']}"
+                   if i == 0 else f"{len(d['companies'])} in {d['name']}" for i,d in enumerate(countries)]
+    loans = sum(len(entries(d,"loan")) for d in countries)
+    deposits = sum(len(entries(d,"deposit")) for d in countries)
+    about = OVERVIEW_ABOUT.format(companies=listing(per_country), loans=plural(loans,"group loan"),
+                                  deposits=plural(deposits,"deposit"))
+    findings = []
+    for key, which, text in FINDING_TEXTS:
+        _, k, n = _count_cells(countries, key, which)
+        findings.append({"type":"finding", "figure":f"{k} of {n}", "text":text.format(n=n)})
+    key_findings = section("Key findings", findings)
+    heads = ["The group counterparty"] + (names + ["Together"] if len(countries) > 1 else names)
+    who_rows = [[label] + _count_cells(countries, key, which)[0] for label, key, which in WHO_ROWS]
+    who = section("1 Who is on the other side?", [block("table", table("", heads, who_rows))])
+    ranked = []
+    for order, (key, label) in enumerate(GAP_ROWS):
+        per = [(len(_scope(d,"all")) - _stated_count(_scope(d,"all"),key), len(_scope(d,"all"))) for d in countries]
+        k, n = sum(a for a,_ in per), sum(b for _,b in per)
+        ranked.append((-k, order, label, per, k, n))
+    ranked.sort()
+    gap_rows = []
+    for rank, (_, _, label, per, k, n) in enumerate(ranked, 1):
+        cells = [f"{k} of {n} ({n})"] + ([f"{a} of {b}" for a,b in per] if len(countries) > 1 else [])
+        gap_rows.append([f"{rank}. {label}"] + cells)
+    gap_heads = ["", "Not stated for"] + (names if len(countries) > 1 else [])
+    rose = [(c,p,f) for d in countries for c,p,f in entries(d,"loan") if assessment(c,p,f,"purpose")[0] is not None]
+    no_purpose = sum(assessment(c,p,f,"purpose")[0] != "stated" for c,p,f in rose)
+    blocks = [block("paragraph", GAPS_INTRO), block("table", table("", gap_heads, gap_rows))]
+    if rose:
+        blocks.append(block("paragraph", f"For {no_purpose} of the {len(rose)} group loans that rose in 2025, "
+                                         f"no purpose is stated ({len(rose)})."))
+    blocks.append(block("note", SOURCES_NOTE))
+    gaps = section("2 What the reports do not state about the loans and deposits", blocks)
+    return [OPENING_SENTENCE, about], [key_findings, who, gaps]
+
+
 def overview_page(countries, overview_doc):
     names = [d["name"] for d in countries]
     count = sum(len(d["companies"]) for d in countries)
@@ -1088,6 +1179,7 @@ def overview_page(countries, overview_doc):
         for k in ("loan","deposit"):
             stated,_ = coverage_cell(d,k,"interest")
             report_counts.append(f"{d['name']}, {k} interest: {stated}.")
+    page1_intro, page1_sections = _overview_page1(countries)
     sec1 = section("1 Transparency of intra-group loans and deposits",[
         block("paragraph","The table shows what publicly available reports disclose about the assessed positions."),
         block("table",table("",widths,rows)),
@@ -1180,4 +1272,4 @@ def overview_page(countries, overview_doc):
     intro = ("This overview summarizes the country pages for "+place+" and covers "+plural(count,"listed company","listed companies")+
              ". A group loan is money owed to a group counterparty; a deposit is cash placed with one.")
     return document("overview", "FiLaby overview, 2025: group loans and deposits of listed companies",
-                    [intro], [sec1, sec2])
+                    page1_intro, page1_sections + [sec2])
