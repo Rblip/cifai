@@ -185,7 +185,7 @@ def read_company(path, *, publication=False):
         elif printed not in ("NOT_FOUND", None, ""):
             problem=f"Values!L{i} is neither a number nor NOT_FOUND; amount unavailable."
             amount=None
-        elif printed == "NOT_FOUND" and str(row[18]).casefold().startswith("amount 0: no such line in"):
+        elif printed == "NOT_FOUND" and str(row[18] or "").casefold().startswith("amount 0:"):
             amount=0
         else:
             if amount is not None:

@@ -167,49 +167,12 @@ def company_document(c, statement=None):
     if shares is not None:
         intro.append(f"Per-share amounts use {fmt(shares, 2, 0.001, True)} million shares, "
                      "implied by net income and basic earnings per share.")
-    summary = []
-    for kind, symbol in [("loan", "S"), ("deposit", "C")]:
-        if any(p["direction"] == kind for p in c["positions"]):
-            balance = now[symbol]
-            position = "owed to the group" if kind == "loan" else "on deposit with the group"
-            summary.append(f"At year-end the company had {millions(balance)} {position}, "
-                           f"or {cur} {fmt(per_share(balance))} per share.")
-            if kind == "loan" and divide(per_share(balance), eps) is not None:
-                summary.append(f"The amount owed was {fmt(divide(per_share(balance), eps), 1)} times basic earnings per share.")
-    if now["S"] is not None and c["annual"][2024]["S"] is not None:
-        change = now["S"] - c["annual"][2024]["S"]
-        if change:
-            amount_in_ebitda = divide(abs(change), now["EBITDA"])
-            scale = (f", or {fmt(amount_in_ebitda, 1)} times EBITDA" if amount_in_ebitda is not None
-                     and now["EBITDA"] > 0 else "")
-            summary.append(f"Group loans {'rose' if change > 0 else 'fell'} by {millions(abs(change))}{scale} in {year}.")
-            prior, earlier = c["annual"][year-1]["S"], c["annual"][year-2]["S"]
-            if earlier is not None and prior != earlier:
-                movement = "rose" if prior > earlier else "fell"
-                summary.append(f"In {year-1}, group loans {movement} by {millions(abs(prior-earlier))}.")
-    # D-153: Add "Not found in..." sentence if applicable
-    not_found_items = []
-    # Check if purpose was not found (none stated, NOT_FOUND, or empty)
-    valid_purposes = [p for p in c["purposes"].values() if p.get("value") and str(p["value"]).lower() not in ("none stated", "not_found", "")]
-    if not valid_purposes:
-        not_found_items.append("a stated purpose of the loans")
-    # Check if terms (ending_early, sale) were not found for L1
-    if main:
-        l1 = [p for p in main if p["direction"] == "loan"]
-        if l1:
-            l1_pos = l1[0]
-            if l1_pos.get("terms", {}).get("ending_early", {}).get("value") == "NOT_FOUND":
-                # D-173: changed from "ended" to "repaid"
-                not_found_items.append("whether L1 can be repaid early")
-            if l1_pos.get("terms", {}).get("sale", {}).get("value") == "NOT_FOUND":
-                parent_name = c.get("parent") or "the parent"
-                not_found_items.append(f"what happens to L1 if {parent_name} sells its stake")
-    if not_found_items:
-        not_found_sentence = f"Not found in the annual reports 2022–2025 and the company's announcements: " + "; ".join(not_found_items) + "."
-        summary.append(not_found_sentence)
     
-    if summary:
-        intro.append("In short. " + " ".join(summary))
+    # D-175: Use shared in_short paragraph
+    from in_short import in_short_paragraph
+    short_para = in_short_paragraph(c, year)
+    if short_para:
+        intro.append(" ".join(short_para))
 
     assessment = []
     def add_line(label, per, basis):
