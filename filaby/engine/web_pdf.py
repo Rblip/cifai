@@ -107,7 +107,7 @@ def _safe_note(value):
 # and their explanations. Split wide inventories into panels with repeated row IDs.
 
 PAGE_HEADER = "FiLaby, 2025 \u00b7 pilot assessment"   # D-168
-PDF_MARK = "\u2022"   # D-188: IBM Plex Mono has no \u25cf; the draft marker in the PDF is a bold red bullet
+PDF_MARK = "\u2022"   # D-188: IBM Plex Serif has no \u25cf; the draft marker in the PDF is a bold red bullet
 DRAFT_NOTE = "Draft for checking. The published version has no notes on reported figures."
 DRAFT_LEGEND = (DRAFT_NOTE + " " + PDF_MARK + " Information that must exist is missing: correct the workbook; the note "
                 "for each marker names the cell.")

@@ -1,7 +1,7 @@
-"""Tests update 15 (D-168, D-188): the pilot label, and IBM Plex Mono in the PDFs.
+"""Tests update 15 (D-168, D-188): the pilot label, and IBM Plex Serif in the PDFs.
 
 D-168: page headers read "FiLaby, 2025 · pilot assessment"; after the sentence on the FiLaby project, every page says
-that the 2025 assessment is a pilot. D-188: the PDFs, charts included, use IBM Plex Mono (SIL Open Font License).
+that the 2025 assessment is a pilot. D-188: the PDFs, charts included, use IBM Plex Serif (SIL Open Font License).
 """
 import io
 
@@ -48,13 +48,13 @@ def test_web_header_is_pilot():
     assert HEADER in (SITE / "app.js").read_text(encoding="utf-8")
 
 
-def test_fonts_are_plex_mono():
+def test_fonts_are_plex_serif():
     from reportlab.pdfbase.ttfonts import TTFont
     for face in ("Regular", "Bold", "Italic"):
         for folder in (ENGINE_DIR / "engine-fonts", SITE / "engine-fonts"):
             name = TTFont("t", str(folder / f"{face}.ttf")).face.name
             name = name.decode() if isinstance(name, bytes) else str(name)
-            assert name.startswith("IBMPlexMono"), (folder, face, name)
+            assert name.startswith("IBMPlexSerif"), (folder, face, name)
     for folder in (ENGINE_DIR / "engine-fonts", SITE / "engine-fonts"):
         assert "SIL Open Font License" in (folder / "LICENSE_IBM_PLEX.txt").read_text(encoding="utf-8")
 

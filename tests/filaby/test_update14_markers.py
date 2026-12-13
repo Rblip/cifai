@@ -84,7 +84,7 @@ def printed(doc, run, publication):
 
 def test_draft_pdf_has_markers_and_notes(germany_gaps):
     t = printed(company(germany_gaps), germany_gaps, publication=False)
-    assert "•" in t and "Notes on reported figures" in t and "Draft for checking" in t   # D-188: • in Plex Mono
+    assert "•" in t and "Notes on reported figures" in t and "Draft for checking" in t   # D-188: • in IBM Plex
 
 
 def test_published_pdf_has_neither(germany_gaps):
