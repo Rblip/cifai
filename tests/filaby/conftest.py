@@ -159,6 +159,13 @@ def deposits_gaps():
 
 
 @pytest.fixture(scope="session")
+def germany_ranges():
+    """Tests update 10: Example S.A. v0.62 moved to Germany (tax saving 30 per 100 of interest, stake 45%); the
+    lender's tax known only as a range (D-156); a loan from the parent and a deposit in Germany."""
+    return run_of("gr", [FIXTURES / "FiLaby_workbook_v0.62_ExampleSA_germany_ranges.xlsx"])
+
+
+@pytest.fixture(scope="session")
 def loss():
     """Example S.A. v0.62 with a loss in 2025 (EPS < 0)."""
     return run_of("loss", [FIXTURES / "FiLaby_workbook_v0.62_ExampleSA_loss.xlsx"])

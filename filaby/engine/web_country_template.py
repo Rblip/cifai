@@ -634,6 +634,27 @@ def size_gaps(d):
     return unique(refs), notes
 
 
+LOAN_RANGE_SENTENCE = ("Where the lender's tax is known only as a range, the hatched band shows the range of the "
+                       "break-even stake.")
+
+
+def _bounds(value):
+    """A number or a (low, high) pair as (low, high); None if unknown."""
+    if isinstance(value, (list, tuple)) and len(value) == 2:
+        if value[0] is None or value[1] is None:
+            return None
+        return (min(value), max(value))
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return (value, value)
+    return None
+
+
+def _per_100(rate):
+    """A tax rate as tax on 100 of interest: 6, 25.8."""
+    x = round(rate * 100, 1)
+    return str(int(x)) if x == int(x) else f"{x:.1f}"
+
+
 def _loan_chart_section(d):
     """D-176: Build the 'The break-even stake' section with the per-loan chart."""
     # Fixed paragraph from the spec
@@ -661,65 +682,56 @@ def _loan_chart_section(d):
                     if lender_tax is None:
                         continue
                     
-                    # Get lender_tax as a single value for display
-                    if isinstance(lender_tax, (list, tuple)) and len(lender_tax) == 2:
-                        lender_tax_value = lender_tax[1] * 100 if lender_tax[1] is not None else None
-                    else:
-                        lender_tax_value = lender_tax * 100 if lender_tax is not None else None
-                    
-                    if lender_tax_value is None:
+                    lender_bounds = _bounds(lender_tax)
+                    be_bounds = _bounds(break_even_val)
+                    if lender_bounds is None or be_bounds is None:
                         continue
-                    
-                    # Build the sublabel
+
+                    # Sublabel: the lender's tax on 100 of interest, or its range
                     lender_name = p.get("name", "Unrecorded")
                     country_code = code(p.get("country"))
                     country_name = COUNTRIES.get(country_code, p.get("country", "country not stated")) or "country not stated"
-                    # Add article for certain countries
                     if country_name == "Netherlands":
                         country_name = "the Netherlands"
                     elif country_name == "United States":
                         country_name = "the United States"
-                    # Format lender_tax_value
-                    if lender_tax_value == int(lender_tax_value):
-                        lender_tax_str = str(int(lender_tax_value))
+                    if lender_bounds[0] == lender_bounds[1]:
+                        pays = _per_100(lender_bounds[0])
                     else:
-                        lender_tax_str = f"{lender_tax_value:.1f}"
-                    sublabel = f"loan from {lender_name} ({country_name}); the lender pays {lender_tax_str} on 100 of interest"
-                    
-                    # Get stake - use the company's stake, not the position's owner_share
+                        pays = f"between {_per_100(lender_bounds[0])} and {_per_100(lender_bounds[1])}"
+                    sublabel = f"loan from {lender_name} ({country_name}); the lender pays {pays} on 100 of interest"
+
+                    # Stake: the group's stake in the borrowing company
                     stake = c.get("stake", 1.0)
-                    
-                    # Format break_even and build result
-                    # Normalize break_even to a single value if it's a range with equal low and high
-                    if isinstance(break_even_val, (list, tuple)) and len(break_even_val) == 2:
-                        if break_even_val[0] == break_even_val[1]:
-                            break_even_val = break_even_val[0]
-                        be_low = break_even_val[0] if isinstance(break_even_val, (list, tuple)) else break_even_val
-                        be_above_100 = be_low > 1
-                        be_pct_round = round(be_low * 100)
+                    stake_pct = round(stake * 100)
+                    effect = "lowers" if outcome == "above" else "raises"
+
+                    # D-176: result wording; a range is drawn as a hatched band {low, high}
+                    if be_bounds[0] == be_bounds[1]:
+                        be_draw = be_bounds[0]
+                        if be_draw >= 1:
+                            result = "no stake is enough: the loan raises the group's tax"
+                        else:
+                            result = (f"gains above {round(be_draw * 100)}%: the group owns {stake_pct}%, "
+                                      f"so the loan {effect} the group's tax")
                     else:
-                        be_above_100 = break_even_val > 1
-                        be_pct_round = round(break_even_val * 100)
-                    
-                    if be_above_100:
-                        result = "no stake is enough: the loan raises the group's tax"
-                    else:
-                        stake_pct = round(stake * 100)
-                        result = f"gains above {be_pct_round}%: the group owns {stake_pct}%, so the loan lowers the group's tax"
-                    
+                        be_draw = {"low": be_bounds[0], "high": be_bounds[1]}
+                        result = (f"break-even between {round(be_bounds[0] * 100)}% and {round(be_bounds[1] * 100)}%: "
+                                  f"the group owns {stake_pct}%, so the loan {effect} the group's tax")
+
                     rows.append({
                         "label": c["name"],
                         "sublabel": sublabel,
-                        "break_even": break_even_val,
+                        "break_even": be_draw,
                         "stake": stake,
                         "result": result
                     })
-    
+
     if not rows:
         return None
     
     # Sort rows by break_even value (ascending) to match expected order
-    rows.sort(key=lambda r: r["break_even"] if isinstance(r["break_even"], (int, float)) else r["break_even"][0] if isinstance(r["break_even"], (list, tuple)) else float('inf'))
+    rows.sort(key=lambda r: r["break_even"]["low"] if isinstance(r["break_even"], dict) else r["break_even"])
     
     # Build text version
     text_parts = [f"{row['label']}: {row['result']}" for row in rows]
@@ -738,164 +750,101 @@ def _loan_chart_section(d):
     # D-178: Add HTML for the chart
     build_html(chart_block)
     
-    return section("The break-even stake", [block("paragraph", LOAN_PARAGRAPH), chart_block])
+    paragraph = LOAN_PARAGRAPH
+    if any(isinstance(r["break_even"], dict) for r in rows):
+        paragraph += " " + LOAN_RANGE_SENTENCE
+    return section("The break-even stake", [block("paragraph", paragraph), chart_block])
+
+
+def _english_country(cp):
+    name = COUNTRIES.get(cp, cp)
+    return {"Netherlands": "the Netherlands", "United States": "the United States"}.get(name, name)
 
 
 def _ladder_section(countries, overview_doc):
-    """D-177: Build the '3 Tax: how much of the borrowing company must the group own?' section with the rate ladder chart."""
-    # For Spain, we have one country with τ* = 25%
-    # The chart has rows for tax values 5, 10, 15, 20, 25, 30
-    # break_even = tax / τ*
-    
-    # Get the statutory rates from the overview document
-    # The rates come from Shared inputs, "Statutory tax rates of the counterparties' countries"
-    # For now, hardcode for Spain based on the test expectations
-    
-    # Calculate τ* for each country (the weighted average tax rate)
-    # For Spain, all companies have τ* = 25%
-    tau_star = 25  # per 100 of interest
-    
-    # Build the chart data
-    panels = []
+    """D-177: the '3 Tax: how much of the borrowing company must the group own?' section with the rate ladder.
+
+    Per panel (home country): t = 100 x tau_I of the borrowing companies (their mean, with "about", where they
+    differ); rows x = 5, 10, ..., 30 with b = x / t; the countries of the group counterparties abroad (loans and
+    deposits) of the panel's companies, placed by their statutory rate from Shared inputs."""
+    rows_x = [5, 10, 15, 20, 25, 30]
+    panels, takeaway_parts = [], ["Take-aways."]
     for d in countries:
-        # Only include countries with companies that have group loans
         companies_with_loans = [c for c in d["companies"] if any(p["direction"] == "loan" for p in c["positions"])]
         if not companies_with_loans:
             continue
-        
-        # Companies in this panel - sorted by stake descending
-        companies_list = [{"name": c["name"], "stake": c["stake"]} for c in companies_with_loans]
-        companies_list.sort(key=lambda x: x["stake"], reverse=True)
-        
-        # Rows for the ladder
+        rates = [c.get("shared", {}).get("tau_I") for c in companies_with_loans]
+        rates = [r for r in rates if isinstance(r, (int, float)) and not isinstance(r, bool) and r > 0]
+        if not rates:
+            continue
+        tau = sum(rates) / len(rates)
+        about = max(rates) - min(rates) > 1e-9
+        t = tau * 100
+        t_text = ("about " if about else "") + _per_100(tau)
+
+        companies_list = sorted(({"name": c["name"], "stake": c["stake"]} for c in companies_with_loans
+                                 if isinstance(c.get("stake"), (int, float))), key=lambda x: x["stake"], reverse=True)
+
+        # Counterparties abroad whose country is known, with their statutory rate (Shared inputs)
+        statutory, lenders = {}, set()
+        for c in d["companies"]:
+            for p in c["positions"]:
+                cp = code(p.get("country"))
+                if not cp or cp == d["country"]:
+                    continue
+                rate = c.get("country_rates", {}).get(cp)
+                if isinstance(rate, (int, float)) and not isinstance(rate, bool) and cp not in statutory:
+                    statutory[cp] = rate * 100
+                if p["direction"] == "loan" and c in companies_with_loans:
+                    lenders.add(cp)
+        placed = {x: [] for x in rows_x}
+        for cp, rate in statutory.items():
+            nearest = min(rows_x, key=lambda x: (abs(rate - x), x))
+            if abs(rate - nearest) <= 2.5 + 1e-9:
+                placed[nearest].append({"name": _english_country(cp), "approx": abs(rate - nearest) >= 0.5 - 1e-9,
+                                        "bold": cp in lenders})
+
         rows = []
-        for tax in [5, 10, 15, 20, 25, 30]:
-            break_even = round(tax / tau_star, 4)
+        for x in rows_x:
+            break_even = round(x / t, 4)
             if break_even < 1:
                 result = f"gains above {round(break_even * 100)}%"
             else:
                 result = f"no stake is enough ({round(break_even * 100)}%)"
-            
-            # Reference note for row 15 (global minimum tax)
-            reference = "rate of the global minimum tax" if tax == 15 else None
-            
-            # Countries in this row: those with statutory rates within 2.5 points of tax
-            countries_in_row = []
-            
-            # Get the lender countries for this country's companies
-            # From the overview document's second table
-            lender_countries = set()
-            for c in companies_with_loans:
-                for p in c["positions"]:
-                    if p["direction"] == "loan" and p.get("is_c1"):
-                        cp = code(p.get("country"))
-                        if cp:
-                            lender_countries.add(cp)
-            
-            # Get statutory rates for these countries
-            # From the overview document
-            statutory_rates = {}
-            if "shared_rate_gaps" in overview_doc and "statutory" in overview_doc["shared_rate_gaps"]:
-                for cp, data in overview_doc["shared_rate_gaps"]["statutory"].items():
-                    # This doesn't have the rates, need to look elsewhere
-                    pass
-            
-            # From the committee data or country data
-            # For now, use hardcoded rates for Spain based on test expectations
-            # FR: 25.8%, NL: 25.8%, US: 25%
-            if d["country"] == "ES":
-                # Spain's lenders
-                country_rates = {"FR": 25.8, "NL": 25.8, "US": 25.0}
-                for cp, rate in country_rates.items():
-                    if abs(rate - tax) <= 2.5:
-                        # Check if this country is a lender to any company in this country
-                        is_bold = cp in lender_countries
-                        is_approx = abs(rate - tax) >= 0.5
-                        country_name = COUNTRIES.get(cp, cp)
-                        if country_name == "Netherlands":
-                            country_name = "the Netherlands"
-                        elif country_name == "United States":
-                            country_name = "the United States"
-                        countries_in_row.append({
-                            "name": country_name,
-                            "approx": is_approx,
-                            "bold": is_bold
-                        })
-            
             rows.append({
-                "tax": tax,
-                "label": f"Lender's tax: {tax} on 100 of interest",
+                "tax": x,
+                "label": f"Lender's tax: {x} on 100 of interest",
                 "break_even": break_even,
                 "result": result,
-                "reference": reference,
-                "countries": countries_in_row
+                "reference": "rate of the global minimum tax" if x == 15 else None,
+                "countries": sorted(placed[x], key=lambda c: c["name"].replace("the ", "", 1)),
             })
-        
         panels.append({
             "country": d["name"],
-            "saving": f"the borrowing company saves {tau_star} per 100 of interest",
+            "saving": f"the borrowing company saves {t_text} per 100 of interest",
             "companies": companies_list,
-            "rows": rows
+            "rows": rows,
         })
-    
+
+        # Take-aways (D-177): companies in descending order of stake; the first "less than about", then "about"
+        described = []
+        for i, c in enumerate(companies_list):
+            v = round(c["stake"] * t)
+            described.append(f"at {c['name']} ({round(c['stake'] * 100)}%) {'less than about' if i == 0 else 'about'} {v}")
+        takeaway_parts.append(f"In {d['name']}, a group loan lowers the group's tax only if the lender pays less tax on "
+                              f"100 of interest than the group's stake times {t_text}: " + ", ".join(described) + ".")
+        takeaway_parts.append(f"At {t_text} or more, it raises the group's tax at any stake.")
+
     if not panels:
         return None
-    
-    # Build chart data
-    chart_dict = {
-        "kind": "break_even_ladder",
-        "panels": panels
-    }
-    
-    # Build text version
+
+    chart_dict = {"kind": "break_even_ladder", "panels": panels}
     text_parts = []
     for panel in panels:
-        country = panel["country"]
         row_texts = [f"{row['label']}: {row['result']}" for row in panel["rows"]]
-        text_parts.append(f"{country}: " + "; ".join(row_texts))
+        text_parts.append(f"{panel['country']}: " + "; ".join(row_texts))
     chart_text = "; ".join(text_parts)
-    
-    # Build take-aways paragraph dynamically
-    takeaway_parts = ["Take-aways."]
-    for panel in panels:
-        country = panel["country"]
-        saving = panel["saving"]
-        # Extract t value from "the borrowing company saves X per 100 of interest"
-        # Find the number in the string
-        import re
-        match = re.search(r'saves (\d+(?:\.\d+)?|about \d+(?:\.\d+)?) per 100', saving)
-        if match:
-            t_str = match.group(1)
-            if t_str.startswith("about "):
-                is_about = True
-                t = float(t_str[6:])
-            else:
-                is_about = False
-                t = float(t_str)
-        else:
-            # Fallback
-            t = 25.0
-            is_about = False
-        
-        companies = panel["companies"]
-        t_int = int(t) if t == int(t) else round(t)
-        t_display = f"about {t_int}" if is_about else str(t_int)
-        takeaway_parts.append(f"In {country}, a group loan lowers the group's tax only if the lender pays less tax on 100 of interest than the group's stake times {t_display}:")
-        
-        company_descriptions = []
-        for i, c in enumerate(companies):
-            s = c["stake"]
-            st = s * t
-            st_int = round(st)
-            # First company gets "less than about", others get "about"
-            if i == 0:
-                company_descriptions.append(f"at {c['name']} ({int(s*100)}%) less than about {st_int}")
-            else:
-                company_descriptions.append(f"at {c['name']} ({int(s*100)}%) about {st_int}")
-        
-        takeaway_parts.append(", ".join(company_descriptions) + ".")
-        takeaway_parts.append(f"At {t_display} or more, it raises the group's tax at any stake.")
-    
+
     takeaways_paragraph = " ".join(takeaway_parts)
     
     chart_block = {
