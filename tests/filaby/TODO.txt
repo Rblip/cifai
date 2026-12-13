@@ -102,19 +102,6 @@
 
 # ---- Added 13 December 2026 (course team), tests update 9. One group per commit.
 
-# 36. D-181, D-172, section 3: country page fixes. The net change in % as a range; header cards with the new terms;
-#     section 3 counts every group loan existing at the end of 2025 (Spain: 4, with Ejemplo Logística's L2).
-test_update9_pages.py::test_net_change_percent_is_a_range
-test_update9_pages.py::test_no_old_terms_anywhere_on_the_country_page
-test_update9_pages.py::test_header_cards_use_the_new_terms
-test_update9_pages.py::test_section3_counts_all_group_loans[Amount owed, each year]
-test_update9_pages.py::test_section3_counts_all_group_loans[Interest for the year]
-test_update9_pages.py::test_section3_counts_all_group_loans[Group counterparty named]
-test_update9_pages.py::test_section3_counts_all_group_loans[Its country]
-test_update9_pages.py::test_section3_counts_all_group_loans[Interest rate, or how it is set]
-test_update9_pages.py::test_section3_counts_all_group_loans[Maturity]
-test_update9_pages.py::test_section3_counts_all_group_loans[Repaying early; what happens if the company is sold]
-
 # 37. D-179: overview page 1 in fixed form (About this overview, key findings, "1 Who is on the other side?",
 #     "2 What the reports do not state about the loans and deposits"); no header cards, "In short", "Scope and method".
 test_update9_pages.py::test_overview_sections

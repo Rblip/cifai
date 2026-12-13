@@ -275,19 +275,25 @@ def effect_cell(d, direction, side, percentage=False, whole=False):
         # Calculate the sum of tax_paid for these firms
         tax_base = sum(c.get("tax_paid", 0) or 0 for c in d["companies"] if c["name"] in firms)
         if tax_base and tax_base > 0:
-            # Special case for net percentage: use 2 decimal places for intermediate calculation
-            # then format to 1 decimal place. This might help with rounding.
+            # Special case for net percentage: show as range, not midpoint
             factor = 100 / tax_base
-            if side == "net":
-                # For net, calculate the percentage and round it specially
-                if isinstance(value, (list, tuple)) and len(value) == 2:
-                    net_val = value[0] if value[0] == value[1] else (value[0] + value[1]) / 2
+            if side == "net" and isinstance(value, (list, tuple)) and len(value) == 2:
+                # For net percentages with a range, calculate both ends
+                pct_low = value[0] * factor
+                pct_high = value[1] * factor
+                # Truncate to 1 decimal place
+                pct_low_trunc = float(int(pct_low * 10)) / 10
+                pct_high_trunc = float(int(pct_high * 10)) / 10
+                # Format as range, but if they're equal, just show one value
+                if pct_low_trunc == pct_high_trunc:
+                    rendered = f"{pct_low_trunc:,.1f}%"
                 else:
-                    net_val = value
+                    rendered = f"{pct_low_trunc:,.1f}% to {pct_high_trunc:,.1f}%"
+            elif side == "net":
+                # For net percentages without a range (single value)
+                net_val = value
                 if net_val is not None:
                     pct = net_val * factor
-                    # Truncate to 1 decimal place instead of rounding
-                    # This will convert -0.357... to -0.3
                     pct_truncated = float(int(pct * 10)) / 10
                     rendered = f"{pct_truncated:,.1f}%"
                     if pct > 0:
@@ -523,9 +529,9 @@ def coverage_cell(d, direction, key):
         home = d["country"]
         positions = [(c,p,f) for c,p,f in d["all_positions"] if p["direction"]==direction 
                      and (code(p.get("country")) != home or not code(p.get("country")))]
-    # D-152: For other keys on loans, only count tested (C1) positions
+    # D-181: Count all group loans existing at end of 2025 (not just C1)
     elif direction == "loan":
-        positions = tested_entries(d, direction)
+        positions = entries(d, direction)
     else:
         positions = entries(d, direction)
     for c,p,f in positions:
@@ -1035,8 +1041,8 @@ def country_page(d):
     page = document("country", f"{name}, 2025: tax consequences of intra-group loans and deposits of listed companies",
                     intro, sections)
     metrics = []
-    for side, label, subtitle in (("home", "Tax saved at home", "Cross-border group loans"),
-                                  ("abroad", "Tax collected abroad", "On the same interest")):
+    for side, label, subtitle in (("home", "Tax saving at home", "Cross-border group loans"),
+                                  ("abroad", "Tax on the interest abroad", "On the same interest")):
         # The table expresses changes in national receipts. The first card
         # expresses the same reduction as a positive saving, in millions.
         factor = -1 if side == "home" else 1
@@ -1108,8 +1114,8 @@ def overview_page(countries, overview_doc):
                             tax_gaps + (missing_rate if "Unavailable" in rate else [])))
         bench.append(shown(f"{rate} a year ({benchmark})" if separator else reference,
                           rate_gap.get("reason", ""),missing_rate))
-    rule_table = table("Tax reduced by group loans paying a reference rate",[""]+names,
-                       [["Tax reduced per year per 1 billion of loans in home currency"]+annual,
+    rule_table = table("Tax reduction by group loans paying a reference rate",[""]+names,
+                       [["Tax reduction per year per 1 billion of loans in home currency"]+annual,
                         ["Underlying reference interest rate, 2025 average"]+bench])
     cp_rows = []
     # List jurisdictions of foreign counterparties before those serving only
