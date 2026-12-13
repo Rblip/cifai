@@ -94,7 +94,7 @@ def test_block_not_known_company_not_named(deposits_gaps):
     """D-171: the note names a company only where a tax change is computed for it; otherwise 'one company'."""
     from conftest import norm
     t = norm(doc_text(deposits_gaps.doc("country-es")))
-    assert re.search(r"the deposit abroad: one company, EUR [\d.,]+ million; the interest is not reported\.", t)
+    assert re.search(r"[Tt]he deposit abroad: one company, EUR [\d.,]+ million; the interest is not reported\.", t)   # D-189: capital at a sentence start
     assert not re.search(r"the deposits? abroad: Example S\.A\.", t)
 
 

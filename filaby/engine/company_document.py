@@ -470,10 +470,11 @@ def company_document(c, statement=None):
                         details.append(f'Purpose: The increase of {loan_label} in {y}, {amount}: "{quote_val}" ({ref}).')
                         continue
             # If no rise or no loan, use the value field
+            # D-189: "2022: [purpose] (“[quote]”, AR 2023, p. 163)."
             phrase = term(purpose)
-            if purpose.get("quote"):
-                phrase += f' (“{purpose["quote"]}”)'
-            details.append(f"Purpose: {phrase}. {refs([purpose])}")
+            where = refs([purpose])
+            inner = "; ".join(x for x in ((f"“{purpose['quote']}”" if purpose.get("quote") else ""), where) if x)
+            details.append(f"Purpose: {y}: {phrase}" + (f" ({inner})" if inner else "") + ".")
     for y in range(2022, 2026):
         a = c["annual"][y]
         prev = c["annual"][y-1]

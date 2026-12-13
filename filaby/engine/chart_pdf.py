@@ -111,8 +111,15 @@ def _rows(d, top, rows, kind, pal, stake_lines):
         if isinstance(b, dict):
             lo, hi = b["low"], min(b["high"], 1.0)
             if hi > lo:
-                d.add(Rect(X0 + TRACK_W * lo, ty + 3, TRACK_W * (hi - lo), th - 6, fillColor=pal["shade"],
-                           strokeColor=None))
+                # D-189: a range is a hatched band (diagonal lines clipped to the band), as on the web page
+                x1, x2, y1, y2 = X0 + TRACK_W * lo, X0 + TRACK_W * hi, ty + 3, ty + th - 3
+                d.add(Rect(x1, y1, x2 - x1, y2 - y1, fillColor=None, strokeColor=pal["shade"], strokeWidth=0.6))
+                c = x1 - y2            # lines y = x - c; c runs from the top-left to the bottom-right corner
+                while c < x2 - y1:
+                    a, z = max(x1, y1 + c), min(x2, y2 + c)
+                    if z > a:
+                        d.add(Line(a, a - c, z, z - c, strokeColor=pal["shade"], strokeWidth=1.1))
+                    c += 3.5
         elif b < 1:
             d.add(Rect(X0 + TRACK_W * b, ty + 3, TRACK_W * (1 - b), th - 6, fillColor=pal["shade"], strokeColor=None))
             d.add(Line(X0 + TRACK_W * b, ty + 3, X0 + TRACK_W * b, ty + th - 3, strokeColor=pal["line"],

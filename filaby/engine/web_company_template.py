@@ -45,6 +45,14 @@ def _unique(items):
     return result
 
 
+def _complete(values):
+    """D-189: a total with a missing part is not known (no partial total shown as complete)."""
+    items = list(values)
+    if not items or any(bounds(v) is None for v in items):
+        return None
+    return total(items)
+
+
 def _gap(reason, causes, text="not known"):
     return dict(text=text, reason=reason, causes=_unique(causes))
 
@@ -414,7 +422,7 @@ def company_web_document(c, document):
     if len(all_loans) > 1:
         # Multiple loans: show totals and of-which, not individual positions
         total_loan_balance = total(p["balance"].get(year) for p in all_loans)
-        total_loan_interest = total(p["interest"] for p in all_loans)
+        total_loan_interest = _complete([p["interest"] for p in all_loans])
         
         largest_loan = max(all_loans, key=lambda p: bounds(p["balance"].get(year))[0] if bounds(p["balance"].get(year)) else 0)
         
@@ -425,21 +433,21 @@ def company_web_document(c, document):
                local_source([e.record("pos_end",year,largest_loan["id"])]),
                "Largest loan balance is required", [e.value_ref("pos_end",year,largest_loan["id"])])
         
-        total_loan_tax = total(p.get("tax_home") for p in all_loans)
+        total_loan_tax = _complete([p.get("tax_home") for p in all_loans])
         assess(f"Interest on group loans, a year", total_loan_interest, local_source([e.record("int_group",year,p["id"]) for p in all_loans]),
-               "Group loan interest is required", [e.value_ref("int_group",year,p["id"]) for p in all_loans])
+               "The total depends on the interest on each loan, not found for some", [e.value_ref("int_group",year,p["id"]) for p in all_loans if p.get("interest") is None])
         
         # Add tax row for all loans
         # D-173: changed from "reduced" to "saved"
         assess("Corporate income tax saved by deducting that interest, a year",
                total_loan_tax,
-               f"Estimated at {pct(c['tax_rate'])}. {money(total_loan_tax)}.",
-               "Loan tax is required", [e.value_ref("tax_rate")])
+               f"Estimated at {pct(c['tax_rate'])}" + (f": {money(total_loan_tax)}." if total_loan_tax is not None else "; the interest on some loans is not found."),
+               "The tax depends on the interest on each loan, not found for some", [e.value_ref("int_group",year,p["id"]) for p in all_loans if p.get("interest") is None] or [e.value_ref("tax_rate")])
     
     if len(all_deposits) > 1:
         # Multiple deposits: show totals and of-which, not individual positions
         total_deposit_balance = total(p["balance"].get(year) for p in all_deposits)
-        total_deposit_interest = total(p["interest"] for p in all_deposits)
+        total_deposit_interest = _complete([p["interest"] for p in all_deposits])
         
         largest_deposit = max(all_deposits, key=lambda p: bounds(p["balance"].get(year))[0] if bounds(p["balance"].get(year)) else 0)
         
@@ -450,16 +458,16 @@ def company_web_document(c, document):
                local_source([e.record("pos_end",year,largest_deposit["id"])]),
                "Largest deposit balance is required", [e.value_ref("pos_end",year,largest_deposit["id"])])
         
-        total_deposit_tax = total(p.get("tax_home") for p in all_deposits)
+        total_deposit_tax = _complete([p.get("tax_home") for p in all_deposits])
         assess(f"Interest on group deposits, a year", total_deposit_interest, local_source([e.record("int_group",year,p["id"]) for p in all_deposits]),
-               "Group deposit interest is required", [e.value_ref("int_group",year,p["id"]) for p in all_deposits])
+               "The total depends on the interest on each deposit, not found for some", [e.value_ref("int_group",year,p["id"]) for p in all_deposits if p.get("interest") is None])
         
         # Add tax row for all deposits
         rate = shared.get("tau_B")
         assess("Corporate income tax on that interest, a year",
                total_deposit_tax,
-               f"Estimated at {pct(rate)}. {money(total_deposit_tax)}.",
-               "Deposit tax is required", [e.shared("tau_B")])
+               f"Estimated at {pct(rate)}" + (f": {money(total_deposit_tax)}." if total_deposit_tax is not None else "; the interest on some deposits is not found."),
+               "The tax depends on the interest on each deposit, not found for some", [e.value_ref("int_group",year,p["id"]) for p in all_deposits if p.get("interest") is None] or [e.shared("tau_B")])
     
     handled = set()
     # Skip individual rows for position types that already have totals
@@ -611,10 +619,10 @@ def company_web_document(c, document):
                         uncertain += deduction_causes()
                     outcome = e.unavailable("The group’s stake falls within the possible break-even range, so the tax comparison has no single outcome",
                                             uncertain or [e.ref("Parameters","break_even",position=p["id"],category="method")],
-                                            "Not known")
+                                            "not known")
                 else:
                     # D-157: If lender's country is not stated, use "Not known"
-                    text = "Not known" if not code(p.get("country")) else "not found"
+                    text = "not known" if not code(p.get("country")) else "not found"
                     outcome = e.unavailable("The actual stake cannot be compared with a supported break-even stake",
                         lcauses+tcauses+([e.value_ref("stake")] if stake is None else []) or [e.ref("Parameters","break_even",position=p["id"],category="method")],
                         text)
@@ -645,7 +653,8 @@ def company_web_document(c, document):
                 balance = p["balance"].get(y)
                 if balance is not None:
                     # State the currency and magnitude alongside the first visible balance.
-                    display = fmt(balance,3,.001,True) if years else money(balance)
+                    # D-189: one decimal for every year; currency and magnitude with the first
+                    display = fmt(balance,1,.001,True) if years else money(balance)
                     years.append(f"{y}: {display}")
             missing = [y for y in range(year-4,year+1) if p["balance"].get(y) is None]
             hist = "; ".join(years)
@@ -803,7 +812,7 @@ def company_web_document(c, document):
                 prefix += "None found. "
             # Combine purposes and year sentences
             if joined_purposes and joined_years:
-                joined = joined_purposes + "; " + joined_years
+                joined = joined_purposes.rstrip() + " " + joined_years
             elif joined_years:
                 joined = joined_years
             else:
@@ -836,14 +845,14 @@ def company_web_document(c, document):
             terms_found.append(f"{labels[p['id']]}: early repayment or withdrawal: {early.get('value')}")
         else:
             # D-173: changed from "ended" to "repaid"
-            terms_not_found.append(f"whether {label_it} can be repaid early")
+            terms_not_found.append(f"whether {label_it if use_it else labels[p['id']]} can be repaid early")
         # Sale/change of control
         sale = p["terms"].get("sale") or {}
         if sale.get("value") not in (None, "", "NOT_FOUND"):
             terms_found.append(f"{labels[p['id']]}: change of control: {sale.get('value')}")
         else:
             parent_name = c.get("parent") or "the parent"
-            terms_not_found.append(f"what happens to {label_it} if {parent_name} sells its stake")
+            terms_not_found.append(f"what happens to {label_it if use_it else labels[p['id']]} if {parent_name} sells its stake")
     
     # Build terms paragraph
     if terms_found and terms_not_found:
@@ -854,6 +863,8 @@ def company_web_document(c, document):
     elif terms_found:
         terms_text = "Maturity and other terms. " + "; ".join(terms_found) + "."
     elif terms_not_found:
+        if len(terms_not_found) > 1:
+            terms_not_found[-1] = "and " + terms_not_found[-1]
         terms_text = "Maturity and other terms. Not found: " + ", ".join(terms_not_found) + "."
     else:
         terms_text = "Maturity and other terms."
@@ -867,7 +878,7 @@ def company_web_document(c, document):
     bank=None if cash is None or unknown_cash or any(p["balance"].get(year) is None for p in included) else cash-sum(p["balance"][year] for p in included)
     bank_causes=add_missing([("cash_end",year)]) + [e.value_ref("pos_end",year,p["id"]) for p in included if p["balance"].get(year) is None] + [e.pos_ref(p,"included_in_cash") for p in unknown_cash]
     bank_cell=show(bank,money,"Cash outside group deposits requires the cash balance and the amount of each group deposit included in it",bank_causes)
-    section3.append(_block("paragraph",_join(["Own cash. Cash at banks outside the group at year-end:",bank_cell])))
+    section3.append(_block("paragraph",_join([_join(["Own cash. Cash at banks outside the group at year-end:",bank_cell]),"."],"")))
     sections.append(_section("3 The largest loan and deposit, and sources", section3))
     statement=document["sections"][3].get("paragraphs",[]) or ["The company has not commented."]
     sections.append(_section("4 Information from the company",[_block("paragraph",v) for v in statement]))
@@ -879,7 +890,7 @@ def company_web_document(c, document):
               [f"Cash; borrowings from banks and bondholders, end of {year}",
                _join([bank_cell,company_figure("debt_external","Outside borrowings")],"; "),
                local_source([e.record("debt_external"),e.record("cash_end")]+[e.record("pos_end",year,p["id"]) for p in included])],
-              [f"Share price, 31 December {year}",show(shared.get("price"),lambda x:cur+" "+fmt(x),"Assessment-date closing price is missing",[e.shared("price")]),"Growth committee, share price"]]
+              [f"Share price, 31 December {year}",show(shared.get("price"),lambda x:cur+" "+fmt(x),"Assessment-date closing price is missing",[e.shared("price")]),"Share price on the assessment date"]]
     # D-153: Add deduction row to company figures
     usable_value = now.get("usable")
     saves_tax_value = now.get("savesTax")

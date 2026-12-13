@@ -79,6 +79,60 @@ def position_tax_table(company):
 
 
 
+_SKIP = {"name", "id", "title", "company", "causes", "pdf", "pdf_publication", "workbook", "evidence", "links", "kind",
+         "country", "currency", "flag", "flags", "trace_id", "refs", "missing_contributions"}
+
+
+def short_name(name):
+    """Drop leading abbreviations (\"Dr. Ing. h.c. F. Porsche AG\" -> \"Porsche AG\"); keep at least two words."""
+    words = str(name).split()
+    while len(words) > 2 and words[0].endswith("."):
+        words.pop(0)
+    return " ".join(words)
+
+
+def short_names(documents, names):
+    pairs = [(n, short_name(n)) for n in names if short_name(n) != n]
+    for doc in documents:
+        seen = set()
+
+        def fix(text):
+            for full, short in pairs:
+                start = 0
+                while True:
+                    i = text.find(full, start)
+                    if i < 0:
+                        break
+                    if full in seen:
+                        text = text[:i] + short + text[i + len(full):]
+                        start = i + len(short)
+                    else:
+                        seen.add(full)
+                        rest = text[i + len(full):]
+                        add = "" if rest.startswith(f" ({short})") else f" ({short})"
+                        text = text[:i + len(full)] + add + rest
+                        start = i + len(full) + len(add)
+            return text
+
+        def walk(v):
+            if isinstance(v, dict):
+                for k in list(v):
+                    if k in _SKIP:
+                        continue
+                    if isinstance(v[k], str):
+                        v[k] = fix(v[k])
+                    else:
+                        walk(v[k])
+            elif isinstance(v, list):
+                for i, x in enumerate(v):
+                    if isinstance(x, str):
+                        v[i] = fix(x)
+                    else:
+                        walk(x)
+        for key in ("intro", "metrics", "sections", "supplements"):
+            walk(doc.get(key))
+
+
 def build_bundle(documents, companies, countries, checks, coverage, example, committees):
     report = dict(dataset="example" if example else "teams", year=2025,
                   documents=[], checks=checks, coverage=coverage)
@@ -120,6 +174,8 @@ def build_bundle(documents, companies, countries, checks, coverage, example, com
     inputs = [c["path"] for c in companies] + list(committees["files"].values())
     report["input_issues"] = check_workbooks(inputs, report["dataset"])
     report["missing"] = annotate_missing(report["documents"], companies, committees)
+    # D-189: full legal name at the first mention on a page, the short name in brackets, then the short name
+    short_names(report["documents"], [c["name"] for c in companies])
     # D-186: markers for missing information students must correct (shown in the draft version only)
     from markers import mark_documents
     mark_documents(report["documents"], companies)

@@ -946,7 +946,7 @@ def _section1_note(d, tax_notes):
             lines.append(f"{title}: {n} {'company' if n == 1 else 'companies'}; {where} {countries}; "
                          f"interest for 2025 {_amount(e['interest'], currency)}.")
         else:
-            lines.extend(special)
+            lines.extend(t[:1].upper() + t[1:] for t in special)   # D-189: a sentence starts with a capital
     # 3: lender's country not stated
     unknown_loans = [(c, p) for c, p, _ in entries(d, "loan") if not code(p.get("country"))
                      and _booking(p, home) == home]
@@ -1019,8 +1019,9 @@ def _section1_note(d, tax_notes):
     if gaps:
         lines.append("Not in the totals: " + "; ".join(gaps) + ".")
     # 9: fixed close
-    lines.append("Amounts are rounded; the net is the sum of the rounded amounts. Withholding tax on interest is not "
-                 "included. The group gets only its share of the tax saving, but bears all the tax on the interest.")
+    lines.append("Amounts are rounded; the net is the sum of the rounded amounts. Not included: withholding tax on interest "
+                 "paid abroad, and restrictions on deducting interest on group debt. The group gets only its share of the tax "
+                 "saving, but bears all the tax on the interest.")
     return " ".join(lines)
 
 

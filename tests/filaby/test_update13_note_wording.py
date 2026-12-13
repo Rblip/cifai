@@ -27,8 +27,8 @@ SPAIN_NOTE = (
     "States): the lender pays between 0 and 25 on 100 of interest; its accounts are not published; interest estimated "
     "as the reported joint interest less that of the other positions. Example S.A., L1 (the Netherlands): the lender "
     "pays 6 on 100 of interest; from its accounts: 30% own capital, 70% borrowed money. Amounts are rounded; the net is "
-    "the sum of the rounded amounts. Withholding tax on interest is not included. The group gets only its share of the "
-    "tax saving, but bears all the tax on the interest.")
+    "the sum of the rounded amounts. Not included: withholding tax on interest paid abroad, and restrictions on deducting "
+    "interest on group debt. The group gets only its share of the tax saving, but bears all the tax on the interest.")   # D-189
 
 
 def test_spain_note_in_full(spain):

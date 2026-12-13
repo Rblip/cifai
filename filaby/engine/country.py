@@ -854,10 +854,10 @@ def country_document(d, committees):
             r = d['loan_increase_to_ebitda']
             r_text = ("less than 0.1 times" if number(r) is not None and abs(r) < 0.05 else f"{span(abs(r) if number(r) is not None else r)} times")
             changes = [(c, ch) for c, ch in d["movements"] if number(ch) is not None and ch != 0]
-            by_company = "; ".join(f"{c['name']} {currency} {span(ch, .001, signed=True)}" for c, ch in changes)
+            by_company = "; ".join(f"{c['name']} {currency} {span(ch, .001, signed=True)} million" for c, ch in changes)
             size_notes.append(f"Group loans owed by the borrowing companies equalled {span(ratios['loan', 2025])} times their combined EBITDA in 2025 and {span(ratios['loan', 2024])} times in 2024. "
                               f"Group loans changed by {currency} {span(d['loan_increase'], .001, signed=True)} million in 2025, {r_text} the borrowers’ 2025 EBITDA"
-                              + (f": {by_company} million." if by_company else "."))
+                              + (f": {by_company}." if by_company else "."))
         for c, change in d["movements"]:
             if number(change) is None or change == 0:
                 continue

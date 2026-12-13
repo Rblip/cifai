@@ -25,6 +25,7 @@ GitHub Actions runs all three on every push and pull request (`.github/workflows
 | `test_update13_note_wording.py` | D-185: the note under section 1 of the country page in full (Spain), no engine sentences on any country page, the "Not in the totals" line, no empty take-aways, the company card for a partial total |
 | `test_update14_markers.py` | D-186: markers on values students must correct (not entered; not found where the item must exist), none on optional items; draft PDF with markers and notes, published PDF with neither; teams get both PDFs; the example only the published one; the web switch |
 | `test_update15_pilot_font.py` | D-168, D-188: the pilot header on every PDF and the web page, the pilot sentence on every page, IBM Plex Serif in both font folders with its licence, charts in the page font |
+| `test_update16_final.py` | D-189: short names, one decimal in every year, not-found terms per position, totals "not known", full stops and labels, a unit with every amount, a purpose in a year without a rise, the hatched range band in the PDF |
 | `test_versions.py` | Template v0.62 and v0.61 are read; v0.5, v0.52 and v0.54 are rejected with a clear message |
 | `test_team_local.py` | Local only, from 13 December, with the teams' v0.62 workbooks: `FILABY_TEAM_DIR=<folder with "Company workbooks/" and "Committee workbooks/">`. Skipped in CI. Never commit these files |
 
