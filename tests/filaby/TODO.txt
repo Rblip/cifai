@@ -99,3 +99,40 @@
 # 34. D-178: the PDF draws both charts. A module filaby/engine/chart_pdf.py with chart_flowable(block) returns a
 #     reportlab Drawing built from block["chart"] (labels, results, axis, shaded parts, stake lines), with its colours
 #     from chart_html.style_tokens(); web_pdf.py uses it for chart blocks instead of printing block["text"]."
+
+# ---- Added 13 December 2026 (course team), tests update 9. One group per commit.
+
+# 35. D-180: the layout of the PDF charts (chart_pdf.chart_flowable): three columns, no text over a track, tracks of
+#     equal width (Rects filled with --fl-track), shading to 100%, stake lines in their track, company lines through
+#     all rows with names centred above, axis just under the last row.
+test_pdf_chart_layout.py::test_tracks_aligned[loans]
+test_pdf_chart_layout.py::test_tracks_aligned[ladder]
+test_pdf_chart_layout.py::test_shading_from_break_even_to_100[loans]
+test_pdf_chart_layout.py::test_shading_from_break_even_to_100[ladder]
+test_pdf_chart_layout.py::test_no_text_over_a_track[loans]
+test_pdf_chart_layout.py::test_no_text_over_a_track[ladder]
+test_pdf_chart_layout.py::test_axis_under_the_rows[loans]
+test_pdf_chart_layout.py::test_axis_under_the_rows[ladder]
+test_pdf_chart_layout.py::test_loans_stake_lines
+test_pdf_chart_layout.py::test_ladder_company_lines_and_names
+
+# 36. D-181, D-172, section 3: country page fixes. The net change in % as a range; header cards with the new terms;
+#     section 3 counts every group loan existing at the end of 2025 (Spain: 4, with Ejemplo Logística's L2).
+test_update9_pages.py::test_net_change_percent_is_a_range
+test_update9_pages.py::test_no_old_terms_anywhere_on_the_country_page
+test_update9_pages.py::test_header_cards_use_the_new_terms
+test_update9_pages.py::test_section3_counts_all_group_loans[Amount owed, each year]
+test_update9_pages.py::test_section3_counts_all_group_loans[Interest for the year]
+test_update9_pages.py::test_section3_counts_all_group_loans[Group counterparty named]
+test_update9_pages.py::test_section3_counts_all_group_loans[Its country]
+test_update9_pages.py::test_section3_counts_all_group_loans[Interest rate, or how it is set]
+test_update9_pages.py::test_section3_counts_all_group_loans[Maturity]
+test_update9_pages.py::test_section3_counts_all_group_loans[Repaying early; what happens if the company is sold]
+
+# 37. D-179: overview page 1 in fixed form (About this overview, key findings, "1 Who is on the other side?",
+#     "2 What the reports do not state about the loans and deposits"); no header cards, "In short", "Scope and method".
+test_update9_pages.py::test_overview_sections
+test_update9_pages.py::test_overview_opening_and_about
+test_update9_pages.py::test_key_findings
+test_update9_pages.py::test_who_is_on_the_other_side
+test_update9_pages.py::test_what_the_reports_do_not_state
