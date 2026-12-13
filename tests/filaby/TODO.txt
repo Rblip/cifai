@@ -81,15 +81,6 @@
 #     {"type": "chart", "chart": {"kind": "break_even_loans", "rows": [...]}, "text": "..."}, one row per loan
 #     tested whose result is known (label, sublabel, break_even, stake, result). No section without such a loan.
 #     The take-aways no longer give the test in sentences (amends D-174).
-test_charts.py::test_loan_section_and_paragraph
-test_charts.py::test_loan_section_after_section_1
-test_charts.py::test_loan_rows_only_known_results
-test_charts.py::test_loan_row_example
-test_charts.py::test_loan_row_above_100
-test_charts.py::test_loan_chart_text
-test_charts.py::test_takeaways_without_test_sentences
-test_country.py::test_tested_share_and_outcomes
-test_country.py::test_outcome_sentence_wording
 
 # 31. D-177: overview page 2, section "3 Tax: how much of the borrowing company must the group own?": two fixed
 #     paragraphs, the block {"type": "chart", "chart": {"kind": "break_even_ladder", "panels": [...]}, "text": "..."},

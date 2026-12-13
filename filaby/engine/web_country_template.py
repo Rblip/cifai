@@ -10,7 +10,7 @@ inputs that prevent a result from being published.
 from collections import Counter
 import re
 
-from country import (TAX_PERCENT_LABEL, _booking, _net_for_print, _publication_id, _tax_interest, code,
+from country import (COUNTRIES, TAX_PERCENT_LABEL, _booking, _net_for_print, _publication_id, _tax_interest, code,
                      cross_border_scope_gaps, disclosure_text, interval, scaled, span, table)
 from company_document import fmt as format_amount
 from web_reference_layout import report_layout
@@ -606,9 +606,115 @@ def size_gaps(d):
     return unique(refs), notes
 
 
+def _loan_chart_section(d):
+    """D-176: Build the 'The break-even stake' section with the per-loan chart."""
+    # Fixed paragraph from the spec
+    LOAN_PARAGRAPH = (
+        "A company that borrows from its group saves tax at home; the group gets only its own share of that saving, while "
+        "the tax on the interest falls on the group alone. The loan lowers the group's tax only if the group owns more than "
+        "the break-even stake: the tax on the interest divided by the tax saving at home. How much tax a group lender pays "
+        "on the interest depends on the tax rules of its country and on how it is financed: a lender funded with its own "
+        "capital is taxed on all the interest; one funded with borrowed money pays tax only on its margin, the difference "
+        "between the interest it earns and the interest it pays. Shown for each company's largest group loan from abroad "
+        "(or its largest group loan where none is from abroad) where the test gives a result. The shaded part shows the "
+        "stakes at which the group gains; the black line is the group's stake. The test is explained at [web address].")
+    
+    # Get all C1 positions with known results
+    # D-176: only loans tested whose result is known (outcome is "above", "below", or "equal")
+    rows = []
+    for c in d["companies"]:
+        for p in c["positions"]:
+            if p.get("is_c1") and p["direction"] == "loan":
+                outcome = p.get("outcome")
+                break_even_val = p.get("break_even")
+                # Only include loans with known results
+                if outcome in ("above", "below", "equal") and break_even_val is not None:
+                    lender_tax = p.get("lender_tax")
+                    if lender_tax is None:
+                        continue
+                    
+                    # Get lender_tax as a single value for display
+                    if isinstance(lender_tax, (list, tuple)) and len(lender_tax) == 2:
+                        lender_tax_value = lender_tax[1] * 100 if lender_tax[1] is not None else None
+                    else:
+                        lender_tax_value = lender_tax * 100 if lender_tax is not None else None
+                    
+                    if lender_tax_value is None:
+                        continue
+                    
+                    # Build the sublabel
+                    lender_name = p.get("name", "Unrecorded")
+                    country_code = code(p.get("country"))
+                    country_name = COUNTRIES.get(country_code, p.get("country", "country not stated")) or "country not stated"
+                    # Add article for certain countries
+                    if country_name == "Netherlands":
+                        country_name = "the Netherlands"
+                    elif country_name == "United States":
+                        country_name = "the United States"
+                    # Format lender_tax_value
+                    if lender_tax_value == int(lender_tax_value):
+                        lender_tax_str = str(int(lender_tax_value))
+                    else:
+                        lender_tax_str = f"{lender_tax_value:.1f}"
+                    sublabel = f"loan from {lender_name} ({country_name}); the lender pays {lender_tax_str} on 100 of interest"
+                    
+                    # Get stake - use the company's stake, not the position's owner_share
+                    stake = c.get("stake", 1.0)
+                    
+                    # Format break_even and build result
+                    # Normalize break_even to a single value if it's a range with equal low and high
+                    if isinstance(break_even_val, (list, tuple)) and len(break_even_val) == 2:
+                        if break_even_val[0] == break_even_val[1]:
+                            break_even_val = break_even_val[0]
+                        be_low = break_even_val[0] if isinstance(break_even_val, (list, tuple)) else break_even_val
+                        be_above_100 = be_low > 1
+                        be_pct_round = round(be_low * 100)
+                    else:
+                        be_above_100 = break_even_val > 1
+                        be_pct_round = round(break_even_val * 100)
+                    
+                    if be_above_100:
+                        result = "no stake is enough: the loan raises the group's tax"
+                    else:
+                        stake_pct = round(stake * 100)
+                        result = f"gains above {be_pct_round}%: the group owns {stake_pct}%, so the loan lowers the group's tax"
+                    
+                    rows.append({
+                        "label": c["name"],
+                        "sublabel": sublabel,
+                        "break_even": break_even_val,
+                        "stake": stake,
+                        "result": result
+                    })
+    
+    if not rows:
+        return None
+    
+    # Sort rows by break_even value (ascending) to match expected order
+    rows.sort(key=lambda r: r["break_even"] if isinstance(r["break_even"], (int, float)) else r["break_even"][0] if isinstance(r["break_even"], (list, tuple)) else float('inf'))
+    
+    # Build text version
+    text_parts = [f"{row['label']}: {row['result']}" for row in rows]
+    chart_text = "; ".join(text_parts)
+    
+    # Build chart block
+    chart_block = {
+        "type": "chart",
+        "chart": {
+            "kind": "break_even_loans",
+            "rows": rows
+        },
+        "text": chart_text
+    }
+    
+    return section("The break-even stake", [block("paragraph", LOAN_PARAGRAPH), chart_block])
+
+
 def country_page(d):
     name, companies = d["name"], d["companies"]
     tax_notes = d["document"]["sections"][0]["paragraphs"]
+    # D-176: Filter out break-even stake test sentences from notes
+    tax_notes = [n for n in tax_notes if "The break-even stake test covers" not in n]
     size_notes = list(d["document"]["sections"][1]["paragraphs"])
     size_causes, size_details = size_gaps(d)
     scope_causes, scope_items = [], []
@@ -678,8 +784,12 @@ def country_page(d):
     share_refs = [r for r in size_causes if r["company"] in excluded_shares and r.get("year")==2025 and
                   (r["field"]=="S" or r["field"]=="pos_end" and
                    any(c["name"]==r["company"] and p["id"]==r.get("position") for c,p,_ in entries(d,"loan")))]
-    # Check if there's a takeaway sentence from country.py
+    # D-176: Remove break-even stake test sentences from take-aways
     takeaway_sentence = d.get("takeaway_sentence", "")
+    # Filter out break-even stake test sentences
+    if "The break-even stake test covers" in takeaway_sentence:
+        takeaway_sentence = ""
+    
     if takeaway_sentence:
         takeaway = block("paragraph", "Take-aways. " + takeaway_sentence, share_refs)
     else:
@@ -691,6 +801,10 @@ def country_page(d):
                         +", ".join(excluded_shares)+".")
     sec1 = section("1 Corporate income tax, 2025", [
         block("table",tax_table(d, loan_amounts)), block("note",table_note,scope_causes),takeaway])
+    
+    # D-176: Add "The break-even stake" section with chart
+    loan_chart_section = _loan_chart_section(d)
+    
     size_block = block("paragraph"," ".join(size_notes),size_causes)
     if size_details:
         size_block.update(reason=" ".join(size_details),
@@ -712,8 +826,14 @@ def country_page(d):
     intro = [OPENING_SENTENCE, ""] + [NOT_JUDGE_SENTENCE, ""] + [f"The assessment covers {company_names} in {name}. "
              "It includes listed non-financial companies controlled by multinational groups. "
              "Section 1 covers group counterparties abroad. The company reports give the individual positions and sources."]
+    # D-176: Insert loan chart section after sec1 if it exists
+    sections = [sec1]
+    if loan_chart_section:
+        sections.append(loan_chart_section)
+    sections.extend([sec2, sec3])
+    
     page = document("country", f"{name}, 2025: tax consequences of intra-group loans and deposits of listed companies",
-                    intro,[sec1,sec2,sec3])
+                    intro, sections)
     metrics = []
     for side, label, subtitle in (("home", "Tax saved at home", "Cross-border group loans"),
                                   ("abroad", "Tax collected abroad", "On the same interest")):

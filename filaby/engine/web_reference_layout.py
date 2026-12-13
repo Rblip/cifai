@@ -207,9 +207,21 @@ def report_layout(kind):
 def apply_layout(page, kind):
     """Use the published section breaks and column widths on every live cohort."""
     canonical = report_layout(kind)
-    if len(page["sections"]) != len(canonical["sections"]):
+    # D-176: Country reports may have an optional "The break-even stake" section
+    # Allow for 3 or 4 sections for country reports
+    if kind == "country" and len(page["sections"]) not in (3, 4):
         raise ValueError(f"{page['title']}: unexpected number of sections for {kind} report")
-    for section, model in zip(page["sections"], canonical["sections"]):
+    elif kind != "country" and len(page["sections"]) != len(canonical["sections"]):
+        raise ValueError(f"{page['title']}: unexpected number of sections for {kind} report")
+    # Match sections by index; if page has 4 sections and canonical has 3,
+    # the extra section (chart) should be at index 1
+    if kind == "country" and len(page["sections"]) == 4:
+        # Insert the chart section model (empty) at position 1
+        models = [canonical["sections"][0], {"new_page": False, "tables": []}, 
+                  canonical["sections"][1], canonical["sections"][2]]
+    else:
+        models = canonical["sections"]
+    for section, model in zip(page["sections"], models):
         section["new_page"] = model["new_page"]
         tables = [block["table"] for block in section["blocks"] if block["type"]=="table"]
         section["tables"] = tables
