@@ -209,6 +209,11 @@ def add_ranges(values):
     return (sum(v[0] for v in bounds), sum(v[1] for v in bounds))
 
 
+def _complete_sum(values):
+    items = list(values)
+    return None if not items or any(v is None for v in items) else sum(items)
+
+
 def total(values):
     items = list(values)
     observed = [v for v in items if number(v) is not None]
@@ -561,7 +566,13 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
            "ratios": ratios, "movements": movements, "loan_increase": loan_change,
            "loan_increase_to_ebitda": ratio(loan_change, borrower_ebitda),
            "coverage": coverage, "all_positions": all_positions, "exclusions": exclusions, "interest_notes": hedge_notes,
-           "domestic_loans": domestic_loans}
+           "domestic_loans": domestic_loans,
+           # Deposits with group counterparties abroad, year-end 2025, in the country's currency
+           # (not known if any balance is missing: no partial total shown as complete)
+           "deposit_abroad_balance": _complete_sum(number(p["balance"].get(2025)) * fx(c, 2025)
+                                                   if number(p["balance"].get(2025)) is not None else None
+                                                   for c, p, _ in all_positions
+                                                   if p["direction"] == "deposit" and code(p.get("country")) != home)}
     out["document"] = country_document(out, committees)
     return out
 
@@ -571,7 +582,7 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
 # tax table the displayed net adds the two displayed components, as in Spain.
 def fmt(value, digits=1):
     if number(value) is None:
-        return "Unavailable"
+        return "not known"
     rounded = Decimal(str(value)).quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP)
     if rounded == 0:
         rounded = abs(rounded)
@@ -614,7 +625,7 @@ def disclosure_text(counts):
     notes = []
     for key in ("partly", "estimated", "missing"):
         if counts[key]:
-            notes.append(f"{counts[key]} {'unrecorded' if key == 'missing' else key}")
+            notes.append(f"{counts[key]} {'not entered' if key == 'missing' else key}")
     return result + (" (" + ", ".join(notes) + ")" if notes else "")
 
 
@@ -629,7 +640,7 @@ def _net_for_print(effects):
 
 
 def tax_percent(value, base):
-    return span(value, 100 / base, suffix="%", signed=True) if number(base) is not None and base > 0 else "Unavailable"
+    return span(value, 100 / base, suffix="%", signed=True) if number(base) is not None and base > 0 else "n.a."
 
 
 def _publication_id(company, position):
@@ -646,13 +657,13 @@ def _access_rows(country, committees):
         committee_names = set(r["firm"] for r in committees["access"] if r["firm"])
         match = firm_match(firm, committee_names)
         attempts = [r for r in committees["access"] if r["firm"] == match]
-        summary = Counter((r["route"] or "Route unrecorded", r["result"] or "Result unrecorded") for r in attempts)
+        summary = Counter((r["route"] or "route not entered", r["result"] or "result not entered") for r in attempts)
         results = ", ".join(f"{route}: {result} ({count})" for (route, result), count in sorted(summary.items()))
         rule = committees["publication"].get(code(company.get("parent_country"))) or "Unrecorded"
         # Column G records the publisher and where the report was actually found.
         # Keep it separate from the legal requirement and from unsuccessful attempts.
         notes = list(dict.fromkeys(r["publisher_venue"] for r in attempts if r.get("publisher_venue")))
-        rows.append([company.get("parent") or "Unrecorded", firm, rule, "; ".join(notes) or "Unrecorded",
+        rows.append([company.get("parent") or "not entered", firm, rule, "; ".join(notes) or "Unrecorded",
                      results or "No attempt recorded"])
     return rows
 
@@ -661,7 +672,7 @@ def lender_funding(company, position):
     """Describe C1's inferred funding mix only when its own accounts are in use."""
     basis = text(position.get("lender_tax_basis"))
     if not position.get("has_funding_inputs") and basis != "C1 own accounts":
-        return basis or "Funding unrecorded"
+        return basis or "funding not entered"
     own = number(company["parameters"].get("theta"))
     if own is None or not 0 <= own <= 1:
         return "Funding mix unavailable in the lender's accounts"
@@ -709,19 +720,25 @@ def country_document(d, committees):
             # For deposits with all unknown effects, use simplified note
             # Use the deposit balance from all_positions
             # The balances in all_positions are already in the country currency (FX applied in build_country)
-            deposit_positions = [(c,p) for c,p,_ in d.get("all_positions", []) if p["direction"] == "deposit"]
-            total_balance = sum(number(p.get("balance", {}).get(2025)) for c,p in deposit_positions if p.get("balance", {}).get(2025) is not None)
+            # Deposits abroad only (not with group companies at home), in the country's currency
+            total_balance = d.get("deposit_abroad_balance")
             if total_balance and total_balance != 0:
                 balance_million = span(total_balance, .001)
             else:
                 balance_million = "not known"
             company_count = len(e['firms'])
             company_text = "one company" if company_count == 1 else f"{company_count} companies"
-            note_text = f"the deposit abroad: {company_text}, EUR {balance_million} million; the interest is not reported."
+            amount_text = f"{currency} {balance_million} million" if balance_million != "not known" else "amount not known"
+            note_text = f"the deposit abroad: {company_text}, {amount_text}; the interest is not reported."
             notes.append(note_text)
-        else:
-            notes.append(f"{title}: {len(e['firms'])} {'company' if len(e['firms']) == 1 else 'companies'}; counterparty countries: {', '.join(e['countries']) or 'none'}. "
-                         f"Interest for 2025: {span(e['interest'], .001)} million {currency}.")
+        elif e["firms"]:
+            # One line per block with positions; country names, the amount in the country's currency (D-160 gap words)
+            article = {"Netherlands": "the Netherlands", "United States": "the United States"}
+            countries_text = ", ".join(article.get(COUNTRIES.get(x, x), COUNTRIES.get(x, x)) for x in e["countries"]) or "not stated"
+            interest = span(e["interest"], .001)
+            interest_text = f"{currency} {interest} million" if interest != "not known" else "not known"
+            notes.append(f"{title}: {len(e['firms'])} {'company' if len(e['firms']) == 1 else 'companies'}; "
+                         f"counterparty countries: {countries_text}. Interest for 2025: {interest_text}.")
         comparable = d["comparable_effects"][direction]
         for label, printed, numerator in ((at_home, e["home"], comparable["home"]), (abroad, e["abroad"], comparable["abroad"]),
                                           ("Net across all countries", _net_for_print(e), _net_for_print(comparable))):
@@ -809,7 +826,7 @@ def country_document(d, committees):
             if p["direction"] == "loan":
                 basis = lender_funding(c, p)
                 notes.append(f"{label}: lender tax per 100 of interest, {span(p.get('lender_tax'), 100)}. "
-                             f"Interest: {p.get('interest_basis') or 'unrecorded'}." + (f" Funding: {basis}." if basis else ""))
+                             f"Interest: {p.get('interest_basis') or 'not entered'}." + (f" Funding: {basis}." if basis else ""))
             else:
                 notes.append(f"{label}: the counterparty is assumed to deduct deposit interest at the statutory rate of {span(p.get('country_rate'), 100, 1, '%')}.")
     sec_tax = section("1  Corporate income tax", notes,

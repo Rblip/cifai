@@ -40,7 +40,7 @@ def _unique(items):
     return result
 
 
-def _gap(reason, causes, text="Unavailable"):
+def _gap(reason, causes, text="not known"):
     return dict(text=text, reason=reason, causes=_unique(causes))
 
 
@@ -169,7 +169,7 @@ def company_web_document(c, document):
     ordered = lambda positions: sorted(positions, key=lambda p: (p["direction"] != "loan", labels[p["id"]]))
     loans = ordered([p for p in positions_with_labels if p["direction"] == "loan"])
     deposits = ordered([p for p in positions_with_labels if p["direction"] == "deposit"])
-    money = lambda x: f"{cur} {fmt(x, 1, .001, True)} million"
+    money = lambda x: "not known" if bounds(x) is None else f"{cur} {fmt(x, 1, .001, True)} million"
     money_no_trim = lambda x: f"{cur} {fmt(x, 1, .001, False)} million"
     per = lambda x: scenarios(lambda a, b: a / b, x, shares)
     def show(value, formatter, why, causes, text=None):
@@ -263,7 +263,7 @@ def company_web_document(c, document):
         metric = dict(label=label,detail=detail)
         if not loans:
             if unmatched or not deposits:
-                metric.update(value="Unavailable",qualifier="Loan inventory unresolved")
+                metric.update(value="not known",qualifier="Register of group positions incomplete")
             else:
                 metric.update(value="No loans recorded" if balance_metric else "Not applicable",
                               qualifier="No borrowing in the submitted register")
@@ -289,7 +289,7 @@ def company_web_document(c, document):
                 reasons.append(register_note)
                 causes.extend(register_refs)
             value = total(amounts) if amounts else None
-            metric["value"] = "Unavailable" if value is None else cur + " " + fmt(value,1,.001,True) + "m"
+            metric["value"] = "not known" if value is None else cur + " " + fmt(value,1,.001,True) + "m"
             if len(amounts)<len(loans) or unmatched:
                 part = f"{len(amounts)} of {len(loans)} registered " + ("loan" if len(loans)==1 else "loans")
                 metric["qualifier"] = ("Subtotal for " if amounts else "Available for ") + part
@@ -298,7 +298,10 @@ def company_web_document(c, document):
                 metric["trace"] = _gap(" ".join(dict.fromkeys(reasons)), causes, metric["value"])
         metrics.append(metric)
 
-    ownership = dict(label="Parent’s stake",value="Unavailable" if stake is None else fmt(stake,1,100,True)+"%",
+    # D-160: an input the reports do not publish is "not found"; an empty workbook cell is "not entered"
+    stake_record = e.record("stake", year)
+    stake_gap = "not found" if "NOT_FOUND" in (stake_record.get("printed"), stake_record.get("value")) else "not entered"
+    ownership = dict(label="Parent’s stake",value=stake_gap if stake is None else fmt(stake,1,100,True)+"%",
                      detail="Shares outstanding")
     if stake is None:
         ownership["trace"] = e.unavailable("The workbook does not establish the parent’s ownership share",[e.value_ref("stake",year)])
@@ -341,7 +344,7 @@ def company_web_document(c, document):
         
         # D-153: Per euro of earnings; if EPS ≤ 0, show "n.a. (loss)"
         if eps is not None and bounds(eps) is not None and bounds(eps)[0] <= 0:
-            multiple_cell = "n.a. (loss)" if multiple is not None else "Unavailable"
+            multiple_cell = "n.a. (loss)" if multiple is not None else "not known"
         else:
             multiple_cell = show(multiple, lambda x: fmt(x,multiple_digits), trouble if ps is None else
                                  "Earnings per share are required and must be nonzero",used+denom_cause)
@@ -603,7 +606,7 @@ def company_web_document(c, document):
                        [e.ref("Positions","direction","D6:D11",category="not_applicable")],
                        "Not applicable. The company records no borrowing from a group counterparty.")
         if unmatched or not deposits:
-            no_loan = _gap(register_note,register_refs,"Unavailable. The submitted register does not establish a loan inventory.")
+            no_loan = _gap(register_note,register_refs,"not known: the register of group positions is incomplete.")
         no_loan["output"] = "Break-even stake test"
         no_loan_table = _table(stake_headers,[[no_loan,"","","","",""]])
         no_loan_table["table"]["spans"] = {"0,0":6}
@@ -696,11 +699,11 @@ def company_web_document(c, document):
         except:
             eps_num = None
         if eps_num is not None and eps_num <= 0:
-            return "n.a. (loss)" if per_val is not None else "Unavailable"
+            return "n.a. (loss)" if per_val is not None else "not known"
         elif per_val is not None and eps_num is not None:
             return fmt(per_val / eps_num, digits=1)
         else:
-            return "Unavailable"
+            return "not known"
     
     # D-153: Appendix table with per euro of earnings column
     def appendix_table(items):
@@ -859,7 +862,7 @@ def company_web_document(c, document):
     elif usable_value == "usable" or saves_tax_value == "saves tax":
         deduction_text = "yes: the company pays corporate income tax, and its interest is below the legal cap (30% of EBITDA)"
     else:
-        deduction_text = usable_value or "Unavailable"
+        deduction_text = usable_value or "not known"
     # D-172: changed from "reduce" to "save"
     figures.append(["Does deducting the interest save tax in 2025?", deduction_text,
                    local_source([e.record("cur_tax"),e.record("int_expense_total"),e.record("int_income_total")])])

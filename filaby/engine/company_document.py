@@ -14,7 +14,7 @@ from company import bounds, divide, scenarios, total
 COUNTRY_NAMES = {"BE": "Belgium", "DE": "Germany", "ES": "Spain", "FR": "France",
                  "GB": "United Kingdom", "HU": "Hungary", "IE": "Ireland", "LU": "Luxembourg",
                  "NL": "Netherlands", "PL": "Poland", "US": "United States", "CH": "Switzerland"}
-NA = "Unavailable"
+NA = "not known"  # D-160 gap word for a figure that depends on one not found
 OPENING_SENTENCE = "FiLaby is a CIFAI project at Humboldt-Universität zu Berlin in which teams of students assess, from published reports, the loans and deposits between listed companies and the other companies of their multinational groups."
 NOT_JUDGE_SENTENCE = "The assessment does not judge whether interest rates within the group are fair; it assesses the transparency of the intra-group loans and deposits."
 
@@ -161,8 +161,8 @@ def company_document(c, statement=None):
                  f"section 4, any information the company wants to add; the appendix, the other loans and deposits and the company figures used, with their sources.")
     
     # D-172: Add opening sentence and does not judge
-    intro = [OPENING_SENTENCE, ""] + [NOT_JUDGE_SENTENCE, ""] + [about_text, ""] + [f"Listed in {home}. Parent company: {c['parent'] or NA} "
-             f"({COUNTRY_NAMES.get(c['parent_country'], c['parent_country'] or NA)}). "
+    intro = [OPENING_SENTENCE, ""] + [NOT_JUDGE_SENTENCE, ""] + [about_text, ""] + [f"Listed in {home}. Parent company: {c['parent'] or 'not found'} "
+             f"({COUNTRY_NAMES.get(c['parent_country'], c['parent_country'] or 'country not stated')}). "
              f"The group holds {pct(c['stake'])} of the outstanding shares. Reporting currency: {cur}."]
     if shares is not None:
         intro.append(f"Per-share amounts use {fmt(shares, 2, 0.001, True)} million shares, "
@@ -367,10 +367,10 @@ def company_document(c, statement=None):
             amt = " / ".join(f"{y}: {fmt(p['balance'].get(y), 2, 0.001, True)}" for y in range(2021, 2026))
             early = term(p["terms"]["ending_early"])
             sale = term(p["terms"]["sale"])
-            rows.append([labels[pid], f"{p['name']} ({p['country'] or NA})", amt,
+            rows.append([labels[pid], f"{p['name']} ({p['country'] or 'country not stated'})", amt,
                          fmt(per_share(p["balance"][year])), term(p["terms"]["rate"]),
                          fmt(p["interest"], 2, 0.001, True), term(p["terms"]["maturity"]),
-                         f"Early: {early}. Sale: {sale}.", refs(pos_refs) or NA])
+                         f"Early: {early}. Sale: {sale}.", refs(pos_refs) or 'not found'])
         return table(["ID", "Group counterparty", f"Year-end balance ({cur} m)", f"Per share ({cur})",
                       "Rate per year", f"Interest ({cur} m)", "Maturity or notice",
                       "Other terms", "Source"], rows, [4, 15, 16, 7, 10, 8, 10, 15, 15])
@@ -391,9 +391,9 @@ def company_document(c, statement=None):
             pos_refs.extend(p["terms"].values())
             # D-153: Per euro of earnings for appendix table
             per_euro = calc_per_euro(per_share(p["balance"][year]))
-            rows.append([labels[pid], f"{p['name']} ({p['country'] or NA})",
+            rows.append([labels[pid], f"{p['name']} ({p['country'] or 'country not stated'})",
                          millions(p["balance"][year]), fmt(per_share(p["balance"][year])),
-                         per_euro, term(p["terms"]["rate"]), refs(pos_refs) or NA])
+                         per_euro, term(p["terms"]["rate"]), refs(pos_refs) or 'not found'])
         return table(["ID", "Group counterparty", f"Amount, end of {year}", f"Per share ({cur})",
                       "Per euro of earnings", "Interest rate, a year", "Source"], rows, [4, 20, 12, 10, 20, 15, 19])
     
@@ -589,7 +589,7 @@ def company_document(c, statement=None):
     elif usable_value == "usable" or saves_tax_value == "saves tax":
         deduction_text = "yes: the company pays corporate income tax, and its interest is below the legal cap (30% of EBITDA)"
     else:
-        deduction_text = usable_value or "Unavailable"
+        deduction_text = usable_value or "not known"
     # D-172: changed from "reduce" to "save"
     figures.append(["Does deducting the interest save tax in 2025?", deduction_text, source("cur_tax", "int_expense_total", "int_income_total")])
     

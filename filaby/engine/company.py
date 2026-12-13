@@ -658,7 +658,7 @@ def tax_positions(c, c1_name, c1_country, c1_owner, selected):
                 basis = "C1 own accounts"
             else:
                 citations = sorted({str(r.get("doc_id") or "unidentified document") +
-                                    " (issuer: " + str(d.get("issuer") or "unrecorded") + ")"
+                                    " (issuer: " + str(d.get("issuer") or "not entered") + ")"
                                     for r,d in zip(c1_rows, funding_documents)})
                 basis = "Lender figures recorded in " + ", ".join(citations)
                 if any(same_name(d.get("issuer"), c["name"]) for d in funding_documents):

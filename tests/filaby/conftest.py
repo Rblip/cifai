@@ -166,6 +166,13 @@ def germany_ranges():
 
 
 @pytest.fixture(scope="session")
+def germany_gaps():
+    """Tests update 12: germany_ranges with the parent's stake NOT_FOUND and the interest on the loan from the parent
+    (P2) and on the deposit in Germany (P3) left empty."""
+    return run_of("gg", [FIXTURES / "FiLaby_workbook_v0.62_ExampleSA_germany_gaps.xlsx"])
+
+
+@pytest.fixture(scope="session")
 def loss():
     """Example S.A. v0.62 with a loss in 2025 (EPS < 0)."""
     return run_of("loss", [FIXTURES / "FiLaby_workbook_v0.62_ExampleSA_loss.xlsx"])

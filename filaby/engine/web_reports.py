@@ -69,7 +69,7 @@ def position_tax_table(company):
             continue
         loan = p["direction"] == "loan"
         amounts = [p.get("interest"), p.get("tax_home"), p.get("tax_counterparty")]
-        rows.append([labels[p["id"]], p["name"], p["country"] or "Unrecorded",
+        rows.append([labels[p["id"]], p["name"], p["country"] or "country not stated",
                      "Loan" if loan else "Deposit",
                      *[fmt(v, 3, .001, True) for v in amounts]])
     return {"caption": "Estimated annual effects, " + company["currency"] + " million",

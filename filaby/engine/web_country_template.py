@@ -113,7 +113,7 @@ def detail(text, reason, refs, trace_only=False, trace_role=None):
 
 
 def shown(value, reason, refs):
-    return detail("Unavailable", reason, refs) if "Unavailable" in str(value) else value
+    return detail("not known", reason, refs) if "not known" in str(value) or "Unavailable" in str(value) else value
 
 
 def block(kind, content, refs=()):
@@ -320,7 +320,7 @@ def effect_cell(d, direction, side, percentage=False, whole=False):
             qualifier = "No complete net amount available"
             reason = "No company supplies both a supported home tax amount and a supported tax amount abroad for this net effect."
         else:
-            qualifier = "No company amount available"
+            qualifier = None
             reason = ("No company has a supported contribution to this side of the tax calculation" +
                       (" among the companies included in the tax denominator." if percentage else "."))
         if items:
@@ -542,7 +542,7 @@ def coverage_cell(d, direction, key):
         # D-171: For funding row, don't list exceptions for positions where name is not stated
         # (they're already listed in the "Group counterparty named" row)
         if status != "stated" and not (key == "funding" and f.get("name") != "stated"):
-            exceptions.append(f"{c['name']}, {_publication_id(c,p)} ({p['id']}): {status}")
+            exceptions.append(f"{c['name']}, {_publication_id(c,p)} ({p['id']}): {'not entered' if status == 'missing' else status}")
             refs.extend(causes)
     description = "; ".join(exceptions)
     exceptions_cell = detail(description, "These entries were partly disclosed, estimated or unresolved.", refs, trace_only=True, trace_role="disclosure") if exceptions else "—"
@@ -567,7 +567,7 @@ def group_name(c):
     # A direct parent may be the deposit counterparty while its US parent issues
     # the group report. Use the uniquely registered group-report issuer if known.
     issuers = {s["issuer"] for s in c["sources"] if s.get("type") == "GRP" and s.get("issuer")}
-    return next(iter(issuers)) if len(issuers)==1 else c.get("parent") or "Group unrecorded"
+    return next(iter(issuers)) if len(issuers)==1 else c.get("parent") or "group not entered"
 
 
 def access_table(d):
@@ -580,19 +580,19 @@ def access_table(d):
         # field. Preserve it as supplied rather than inferring a publisher.
         source = [ref(c,"CbCR access","publisher and location",year=2025)]
         if published == "Unrecorded":
-            publisher = detail("Unrecorded", "No publisher was recorded.",source)
-            where = detail("Unrecorded","No publication location was recorded.",source)
+            publisher = detail("not entered", "No publisher was recorded.",source)
+            where = detail("not entered","No publication location was recorded.",source)
         else:
             publisher_match = re.search(r"(?:^|[;|])\s*publisher\s*[:=]\s*([^;|]+)",published,re.I)
             location_match = re.search(r"(?:^|[;|])\s*(?:where|venue|location)\s*[:=]\s*([^;|]+)",published,re.I)
             publisher = publisher_match.group(1).strip() if publisher_match else "See the combined publication entry"
             where = location_match.group(1).strip() if location_match else published
-        reachable = access if access != "No attempt recorded" else detail(access,"No access attempt is recorded for this company.",
+        reachable = access if access != "No attempt recorded" else detail("not entered","No access attempt is recorded for this company.",
                          [ref(c,"CbCR access","access attempts",year=2025)])
         rows.append([f"{group_name(c)} ({firm})",publisher,where,reachable])
         if requirement == "Unrecorded":
             refs.append(ref(c,"Ownership committee","required publication venue",year=2025))
-        notes.append(f"{firm}: {requirement}.")
+        notes.append(f"{firm}: {'not entered' if requirement == 'Unrecorded' else requirement}.")
     out = table("Public country-by-country reports of the groups",["Group (company assessed)","Published by","Where","Reachable"],rows)
     return out, "Required publication venues as recorded by the ownership committee. " + " ".join(notes), refs
 
@@ -688,7 +688,7 @@ def _loan_chart_section(d):
                         continue
 
                     # Sublabel: the lender's tax on 100 of interest, or its range
-                    lender_name = p.get("name", "Unrecorded")
+                    lender_name = p.get("name") or "a lender not named"
                     country_code = code(p.get("country"))
                     country_name = COUNTRIES.get(country_code, p.get("country", "country not stated")) or "country not stated"
                     if country_name == "Netherlands":
@@ -996,15 +996,16 @@ def country_page(d):
         # expresses the same reduction as a positive saving, in millions.
         factor = -1 if side == "home" else 1
         amount = scaled(d["effects"]["loan"][side], factor)
-        value = "Unavailable" if amount is None else f"{d['currency']} {format_amount(amount, 1, .001, True)}m"
+        # D-160: "none known" without group loans from abroad (as in section 1); "not known" where an input is missing
+        no_loans = not d["effects"]["loan"]["firms"]
+        if amount is None:
+            value = "none known" if no_loans else "not known"
+        else:
+            value = f"{d['currency']} {format_amount(amount, 1, .001, True)}m"
         metric = dict(label=label, value=value, detail=subtitle)
         cell = loan_amounts[side]
-        if isinstance(cell, dict):
+        if isinstance(cell, dict) and not no_loans:
             metric["trace"] = cell
-            if cell.get("qualifier"):
-                metric["qualifier"] = cell["qualifier"]
-        elif not d["effects"]["loan"]["firms"]:
-            metric["qualifier"] = "No qualifying loans recorded"
         metrics.append(metric)
     metrics.append(dict(label="Companies assessed", value=str(len(companies)), detail=name))
     page["metrics"] = metrics
@@ -1152,7 +1153,7 @@ def overview_page(countries, overview_doc):
         if rule.endswith(" million " + d["currency"]):
             rule = f"{d['currency']} {rule.split(' million ')[0]} million"
         annual.append(shown(rule,"The illustration needs a 2025 reference rate and the companies’ tax rates on deductible interest. " + rate_gap.get("reason", ""),
-                            tax_gaps + (missing_rate if "Unavailable" in rate else [])))
+                            tax_gaps + (missing_rate if "not known" in rate else [])))
         bench.append(shown(f"{rate} a year ({benchmark})" if separator else reference,
                           rate_gap.get("reason", ""),missing_rate))
     rule_table = table("Tax reduction by group loans paying a reference rate",[""]+names,
