@@ -95,15 +95,6 @@
 # 33. D-178: the drawing module filaby/engine/chart_html.py turns each chart block into "html" (fixed class names,
 #     positions only as --fl-x / --fl-w / --fl-level / --fl-levels); the web page shows that html; nothing in it sets
 #     colours, fonts or line widths.
-test_chart_html.py::test_loans_structure
-test_chart_html.py::test_loans_rows
-test_chart_html.py::test_loans_axis
-test_chart_html.py::test_loans_clean
-test_chart_html.py::test_ladder_structure
-test_chart_html.py::test_ladder_companies
-test_chart_html.py::test_ladder_rows
-test_chart_html.py::test_ladder_clean
-test_chart_html.py::test_css_covers_every_class
 
 # 34. D-178: the PDF draws both charts. A module filaby/engine/chart_pdf.py with chart_flowable(block) returns a
 #     reportlab Drawing built from block["chart"] (labels, results, axis, shaded parts, stake lines), with its colours

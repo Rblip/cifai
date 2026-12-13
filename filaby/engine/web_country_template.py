@@ -14,6 +14,7 @@ from country import (COUNTRIES, TAX_PERCENT_LABEL, _booking, _net_for_print, _pu
                      cross_border_scope_gaps, disclosure_text, interval, scaled, span, table)
 from company_document import fmt as format_amount
 from web_reference_layout import report_layout
+from chart_html import build_html
 
 
 GLOSSARY = ("Terms used. A group consists of a parent company and the companies it controls. A deposit "
@@ -728,6 +729,9 @@ def _loan_chart_section(d):
         "text": chart_text
     }
     
+    # D-178: Add HTML for the chart
+    build_html(chart_block)
+    
     return section("The break-even stake", [block("paragraph", LOAN_PARAGRAPH), chart_block])
 
 
@@ -893,6 +897,9 @@ def _ladder_section(countries, overview_doc):
         "chart": chart_dict,
         "text": chart_text
     }
+    
+    # D-178: Add HTML for the chart
+    build_html(chart_block)
     
     return section(LADDER_HEADING, [
         block("paragraph", LADDER_P1),
