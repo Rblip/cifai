@@ -74,3 +74,29 @@
 #     specification, section "Company document" and "Fixed wording"; reference_v072/ for the Spain texts).
 
 
+
+# ---- Added 13 December 2026 (course team), tests update 7: the two charts (D-176, D-177). One group per commit.
+
+# 30. D-176: country page, section "The break-even stake" right after section 1: a fixed paragraph and a block
+#     {"type": "chart", "chart": {"kind": "break_even_loans", "rows": [...]}, "text": "..."}, one row per loan
+#     tested whose result is known (label, sublabel, break_even, stake, result). No section without such a loan.
+#     The take-aways no longer give the test in sentences (amends D-174).
+test_charts.py::test_loan_section_and_paragraph
+test_charts.py::test_loan_section_after_section_1
+test_charts.py::test_loan_rows_only_known_results
+test_charts.py::test_loan_row_example
+test_charts.py::test_loan_row_above_100
+test_charts.py::test_loan_chart_text
+test_charts.py::test_takeaways_without_test_sentences
+test_country.py::test_tested_share_and_outcomes
+test_country.py::test_outcome_sentence_wording
+
+# 31. D-177: overview page 2, section "3 Tax: how much of the borrowing company must the group own?": two fixed
+#     paragraphs, the block {"type": "chart", "chart": {"kind": "break_even_ladder", "panels": [...]}, "text": "..."},
+#     the take-aways and the note; no tables; the old tax figures removed.
+test_charts.py::test_ladder_section_texts
+test_charts.py::test_ladder_no_tables_no_old_labels
+test_charts.py::test_ladder_panel
+test_charts.py::test_ladder_rows
+test_charts.py::test_ladder_countries
+test_charts.py::test_ladder_text

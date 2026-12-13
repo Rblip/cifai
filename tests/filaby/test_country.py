@@ -17,15 +17,10 @@ def pct_in(text, share):
 
 
 def test_tested_share_and_outcomes(spain):
-    """D-174: the take-aways report the test only for loans whose result is known; no share 'not known'."""
+    """D-176 (amends D-174): the take-aways no longer give the break-even stake test in sentences; the section
+    "The break-even stake" shows it (test_charts.py)."""
     text = page(spain)
-    m = re.search(r"The break-even stake test covers each company's largest group loan from abroad \(or its largest "
-                  r"group loan where none is from abroad\) where the tax the lender pays on the interest is "
-                  r"published, together ([\d.]+%) of the group loans by amount owed\.", text)
-    assert m and pct_in(m.group(1), E["known_share"])
-    for key in ("above_of_known", "below_of_known"):
-        assert pct_in(text, E[key]), key
-    assert "would require information not found" not in text
+    assert "The break-even stake test covers" not in text and "would require information not found" not in text
 
 
 def test_tax_collected_abroad_range(spain):
@@ -44,9 +39,8 @@ def test_funding_row_label(spain):
 
 
 def test_outcome_sentence_wording(spain):
-    """D-174, reference wording (reference_v071/spain_page_body.tex, take-aways)."""
-    assert ("We estimate that for 88% of these loans, the group held more than the break-even stake, so they "
-            "lowered the group's tax; for 12% it held less, so they raised it.") in page(spain)
+    """D-176: no outcome sentence in the take-aways."""
+    assert "We estimate that for" not in page(spain)
 
 
 def tables_of(spain):
