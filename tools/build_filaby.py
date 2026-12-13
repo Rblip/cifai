@@ -45,6 +45,11 @@ def engine_files(engine=ENGINE):
         if len(rel.parts) > 1 and top not in ("engine-fonts", "engine-schema"):
             continue
         files.append((rel.as_posix(), path))
+    # Also include assets/filaby-charts.css for chart_html.style_tokens()
+    site = engine.parent
+    assets_css = site / "assets" / "filaby-charts.css"
+    if assets_css.exists():
+        files.append(("assets/filaby-charts.css", assets_css))
     return files
 
 

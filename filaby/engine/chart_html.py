@@ -16,9 +16,14 @@ def style_tokens():
     import re
     from pathlib import Path
     
-    css_file = Path(__file__).parent.parent / "assets" / "filaby-charts.css"
+    # Try multiple locations for the CSS file
+    candidates = [
+        Path(__file__).parent.parent / "assets" / "filaby-charts.css",  # source: filaby/engine/ -> filaby/assets/
+        Path(__file__).parent / "assets" / "filaby-charts.css",      # zip: extracted/ -> extracted/assets/
+    ]
+    css_file = next((c for c in candidates if c.exists()), None)
     
-    if not css_file.exists():
+    if not css_file:
         return {}
     
     css_content = css_file.read_text(encoding="utf-8")

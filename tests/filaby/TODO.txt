@@ -102,20 +102,6 @@
 
 # ---- Added 13 December 2026 (course team), tests update 9. One group per commit.
 
-# 35. D-180: the layout of the PDF charts (chart_pdf.chart_flowable): three columns, no text over a track, tracks of
-#     equal width (Rects filled with --fl-track), shading to 100%, stake lines in their track, company lines through
-#     all rows with names centred above, axis just under the last row.
-test_pdf_chart_layout.py::test_tracks_aligned[loans]
-test_pdf_chart_layout.py::test_tracks_aligned[ladder]
-test_pdf_chart_layout.py::test_shading_from_break_even_to_100[loans]
-test_pdf_chart_layout.py::test_shading_from_break_even_to_100[ladder]
-test_pdf_chart_layout.py::test_no_text_over_a_track[loans]
-test_pdf_chart_layout.py::test_no_text_over_a_track[ladder]
-test_pdf_chart_layout.py::test_axis_under_the_rows[loans]
-test_pdf_chart_layout.py::test_axis_under_the_rows[ladder]
-test_pdf_chart_layout.py::test_loans_stake_lines
-test_pdf_chart_layout.py::test_ladder_company_lines_and_names
-
 # 36. D-181, D-172, section 3: country page fixes. The net change in % as a range; header cards with the new terms;
 #     section 3 counts every group loan existing at the end of 2025 (Spain: 4, with Ejemplo Logística's L2).
 test_update9_pages.py::test_net_change_percent_is_a_range
