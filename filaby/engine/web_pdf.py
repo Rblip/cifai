@@ -2,7 +2,7 @@
 
 Input is the same document dictionary that the browser reads. Output is a file or
 an open binary stream. 1. Set up print typography. 2. Lay out report tables and
-missing-input references. 3. Print the report and its workbook evidence.
+missing-input references. 3. Print the report (the workbook sources stay in the workbooks).
 """
 from functools import lru_cache
 from hashlib import sha256
@@ -21,7 +21,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
-    CondPageBreak, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+    CondPageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 from reportlab.graphics.shapes import Line, Polygon
 # D-178: chart_pdf uses style_tokens from chart_html
@@ -65,23 +65,24 @@ def _styles(font_directory=None):
             pdfmetrics.registerFontFamily(regular_name, normal=regular_name, bold=bold_name,
                                           italic=italic_name, boldItalic=bold_name)
             break
-    base = dict(fontName=regular_name, textColor=INK, fontSize=10.4, leading=14.1,
-                spaceAfter=5, alignment=TA_LEFT, splitLongWords=True)
+    # D-183: the type sizes of the reference documents (body 9/11 pt; tables and notes 8/9.5 pt; title 12 pt)
+    base = dict(fontName=regular_name, textColor=INK, fontSize=9, leading=11,
+                spaceAfter=4, alignment=TA_LEFT, splitLongWords=True)
     styles = {}
     def style(name, **changes):
         styles[name] = ParagraphStyle(name, **{**base, **changes})
     style("body")
-    style("title", fontName=bold_name, fontSize=23, leading=27, spaceAfter=12, textColor=INK)
-    style("heading", fontName=bold_name, fontSize=15, leading=18, textColor=PURPLE,
-          spaceBefore=12, spaceAfter=7)
-    style("caption", fontName=bold_name, fontSize=10.3, leading=13, spaceBefore=6,
-          spaceAfter=4)
-    style("note", fontSize=9.2, leading=12.4, textColor=MUTED)
-    style("cell", fontSize=9.1, leading=11.6, spaceAfter=0)
-    style("column", fontName=bold_name, fontSize=8.9, leading=11.2, spaceAfter=0)
-    style("metric", fontName=bold_name, fontSize=14, leading=17, spaceAfter=2, textColor=PURPLE)
-    style("source", fontSize=9.2, leading=12.4, spaceAfter=4)
-    style("footnote", fontSize=9.2, leading=12.3, spaceAfter=2.2)
+    style("title", fontName=bold_name, fontSize=12, leading=14.5, spaceAfter=8, textColor=INK)
+    style("heading", fontName=bold_name, fontSize=9, leading=11, textColor=PURPLE,
+          spaceBefore=9, spaceAfter=4)
+    style("caption", fontName=bold_name, fontSize=9, leading=11, spaceBefore=4,
+          spaceAfter=3)
+    style("note", fontSize=8, leading=9.5, textColor=MUTED, spaceAfter=3)
+    style("cell", fontSize=8, leading=9.5, spaceAfter=0)
+    style("column", fontName=bold_name, fontSize=8, leading=9.5, spaceAfter=0)
+    style("metric", fontName=bold_name, fontSize=11, leading=13, spaceAfter=1, textColor=PURPLE)
+    style("source", fontSize=8, leading=9.5, spaceAfter=3)
+    style("footnote", fontSize=8, leading=9.5, spaceAfter=1.5)
     return styles
 
 
@@ -306,25 +307,7 @@ def write_report_pdf(report_document, output, *, dataset=None, font_directory=No
             else:
                 page.add(block, "note" if kind == "note" else "body")
     page.explain()
-    if doc.get("evidence"):
-        page.story.append(PageBreak())
-        page.add("Workbook sources", "heading")
-        page.add(doc.get("workbook"), "note")
-        for row in doc["evidence"]:
-            field = " · ".join(str(row[k]) for k in ("sheet", "row", "field", "item", "year")
-                               if row.get(k) is not None and row[k] != "")
-            page.add(field, "caption")
-            source = [str(row[k]) for k in ("issuer", "document") if row.get(k)]
-            if row.get("page") not in (None, ""):
-                source.append("p. " + str(row["page"]))
-            value = " ".join(str(row[k]) for k in ("value", "unit") if row.get(k) not in (None, ""))
-            excluded = "Submitted amount excluded from the calculation"
-            calculation = row.get("calculation")
-            if not calculation and row.get("status") == excluded:
-                calculation = excluded  # Older exports stored this explanation in status.
-            details = [x for x in (value, " · ".join(source), row.get("quote"),
-                                   _safe_note(row.get("note")), calculation) if x]
-            page.add(" — ".join(map(str, details)), "source")
+    # D-183: the workbook sources stay in the workbooks; the PDF does not list them.
     destination = str(output) if isinstance(output, (str, os.PathLike)) else output
     pdf = SimpleDocTemplate(destination, pagesize=A4, leftMargin=42, rightMargin=42,
                             topMargin=46, bottomMargin=43, title=title, author="FiLaby",

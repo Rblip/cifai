@@ -20,6 +20,7 @@ GitHub Actions runs all three on every push and pull request (`.github/workflows
 | `test_build.py` | `engine.zip` equals `filaby/engine/`; generated files equal a fresh build; no undefined names (pyflakes); LF line endings; no company names in the engine; no student workbooks in the repository; site title |
 | `test_gaps.py` | D-159 (interest from a stated rate, before swaps) and D-160 (gaps): no "Unavailable" or placeholder on any page of any fixture; positions that ended before 2025 not listed; "not known" totals; "none known" stands alone |
 | `test_update10_ranges.py` | D-182: values known only as ranges and a country other than Spain: the domestic line (loans only, amount owed, currency), the per-loan row with a range (sublabel, {low, high}, result from the test, hatched-band sentence), the rate ladder from τ_I and Shared inputs |
+| `test_update11_print.py` | D-183: reference type sizes in the PDFs; no workbook sources in the PDFs or on the web pages; page counts of the Spain example |
 | `test_versions.py` | Template v0.62 and v0.61 are read; v0.5, v0.52 and v0.54 are rejected with a clear message |
 | `test_team_local.py` | Local only, from 13 December, with the teams' v0.62 workbooks: `FILABY_TEAM_DIR=<folder with "Company workbooks/" and "Committee workbooks/">`. Skipped in CI. Never commit these files |
 

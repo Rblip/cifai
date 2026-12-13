@@ -608,16 +608,6 @@ function reportPage(doc) {
     add(sectionBody(adjusted),s.heading || "Results");
   }
   for (const s of collection(doc.supplements)) add(sectionBody(s),s.heading || "Workbook detail");
-  if (doc.evidence?.length) {
-    // Older saved reports also include the workbook's review status.
-    const sources = doc.evidence.map(({status,...source}) => {
-      if (status === "Submitted amount excluded from the calculation") source.calculation = status;
-      return source;
-    });
-    add(element("section","evidence",element("h2","","Workbook sources"),
-      element("p","helper","Open a row to see its value, source document, page and quotation."),
-      searchableRows(sources,"evidence")),"Workbook sources");
-  }
   const related = element("nav","related");
   related.setAttribute("aria-label","Related reports");
   for (const ref of collection(doc.links)) {
