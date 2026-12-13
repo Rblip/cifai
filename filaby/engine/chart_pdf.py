@@ -22,6 +22,12 @@ RX = X100 + GAP
 RES_W = WIDTH - RX
 FS, SUB, LEAD = 7.5, 6.5, 9
 FONT, BOLD = "Helvetica", "Helvetica-Bold"
+
+
+def set_fonts(regular, bold):
+    """D-188: draw the charts in the font of the page (registered by web_pdf)."""
+    global FONT, BOLD
+    FONT, BOLD = regular, bold
 NAME_GAP = 0.2              # company names closer than this (share of the axis) go on separate lines
 
 

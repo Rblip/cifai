@@ -105,10 +105,11 @@ def _safe_note(value):
 
 # 2. Preserve group rows, column spans, and the links between displayed amounts
 # and their explanations. Split wide inventories into panels with repeated row IDs.
-from markers import MARK
 
+PAGE_HEADER = "FiLaby, 2025 \u00b7 pilot assessment"   # D-168
+PDF_MARK = "\u2022"   # D-188: IBM Plex Mono has no \u25cf; the draft marker in the PDF is a bold red bullet
 DRAFT_NOTE = "Draft for checking. The published version has no notes on reported figures."
-DRAFT_LEGEND = (DRAFT_NOTE + " " + MARK + " Information that must exist is missing: correct the workbook; the note "
+DRAFT_LEGEND = (DRAFT_NOTE + " " + PDF_MARK + " Information that must exist is missing: correct the workbook; the note "
                 "for each marker names the cell.")
 
 
@@ -134,7 +135,7 @@ class _Report:
                 html = "".join(parts)
             if value.get("flag") and not self.publication:
                 # D-186: marker for missing information students must correct
-                html = f'<font color="#b3261e"><b>{MARK}</b></font> ' + html
+                html = f'<font color="#b3261e"><b>{PDF_MARK}</b></font> ' + html
             if value.get("reason") and not self.publication:
                 key = value.get("trace_id") or json.dumps([value["reason"], value.get("causes")], sort_keys=True, default=str)
                 if key not in self.notes:
@@ -266,6 +267,8 @@ def write_report_pdf(report_document, output, *, dataset=None, font_directory=No
     with FONT_LOCK:
         styles = _styles(font_directory)
     page = _Report(styles, publication)
+    import chart_pdf
+    chart_pdf.set_fonts(styles["body"].fontName, styles["column"].fontName)   # D-188
     doc = report_document
     title = _text(doc.get("title") or doc.get("name") or "FiLaby report")
     page.add(title, "title")
@@ -334,7 +337,7 @@ def write_report_pdf(report_document, output, *, dataset=None, font_directory=No
         canvas.saveState()
         canvas.setFillColor(PURPLE)
         canvas.setFont(styles["heading"].fontName, 10)
-        canvas.drawString(48, A4[1] - 29, "FiLaby")
+        canvas.drawString(48, A4[1] - 29, PAGE_HEADER)
         canvas.setStrokeColor(RULE)
         canvas.line(48, 34, A4[0] - 48, 34)
         canvas.setFont(styles["body"].fontName, 8.5)

@@ -557,7 +557,7 @@ function reportPage(doc) {
   article.setAttribute("aria-label",kind);
   main.append(crumbs(kind),article);
   const title = doc.title || doc.name;
-  const header = heading(title,kind + " · " + datasets[selected]);
+  const header = heading(title,"FiLaby, 2025 · pilot assessment · " + kind + " · " + datasets[selected]);   // D-168
   if (title.length > 65) header.classList.add("long-title");
   if (doc.specimen_warning) header.append(element("p","specimen-warning",richText(doc.specimen_warning)));
   const publication = isPublication();

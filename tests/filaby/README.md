@@ -24,6 +24,7 @@ GitHub Actions runs all three on every push and pull request (`.github/workflows
 | `test_update12_gap_words.py` | D-160, D-184: no catch-all words ("Unavailable", "Unrecorded", ...) and no gap word inside an amount on any page of any fixture; stake not found; empty cell "not entered"; country cards "none known". Two local checks (FILABY_TEAM_DIR): the same on real workbooks, and no "not entered" left before publication |
 | `test_update13_note_wording.py` | D-185: the note under section 1 of the country page in full (Spain), no engine sentences on any country page, the "Not in the totals" line, no empty take-aways, the company card for a partial total |
 | `test_update14_markers.py` | D-186: markers on values students must correct (not entered; not found where the item must exist), none on optional items; draft PDF with markers and notes, published PDF with neither; teams get both PDFs; the example only the published one; the web switch |
+| `test_update15_pilot_font.py` | D-168, D-188: the pilot header on every PDF and the web page, the pilot sentence on every page, IBM Plex Mono in both font folders with its licence, charts in the page font |
 | `test_versions.py` | Template v0.62 and v0.61 are read; v0.5, v0.52 and v0.54 are rejected with a clear message |
 | `test_team_local.py` | Local only, from 13 December, with the teams' v0.62 workbooks: `FILABY_TEAM_DIR=<folder with "Company workbooks/" and "Committee workbooks/">`. Skipped in CI. Never commit these files |
 

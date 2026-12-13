@@ -84,12 +84,12 @@ def printed(doc, run, publication):
 
 def test_draft_pdf_has_markers_and_notes(germany_gaps):
     t = printed(company(germany_gaps), germany_gaps, publication=False)
-    assert "●" in t and "Notes on reported figures" in t and "Draft for checking" in t
+    assert "•" in t and "Notes on reported figures" in t and "Draft for checking" in t   # D-188: • in Plex Mono
 
 
 def test_published_pdf_has_neither(germany_gaps):
     t = printed(company(germany_gaps), germany_gaps, publication=True)
-    assert "●" not in t and "Notes on reported figures" not in t and "Draft" not in t
+    assert "•" not in t and "●" not in t and "Notes on reported figures" not in t and "Draft" not in t
     assert "[1]" not in t
 
 

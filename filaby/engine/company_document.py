@@ -16,6 +16,10 @@ COUNTRY_NAMES = {"BE": "Belgium", "DE": "Germany", "ES": "Spain", "FR": "France"
                  "NL": "Netherlands", "PL": "Poland", "US": "United States", "CH": "Switzerland"}
 NA = "not known"  # D-160 gap word for a figure that depends on one not found
 OPENING_SENTENCE = "FiLaby is a CIFAI project at Humboldt-Universität zu Berlin in which teams of students assess, from published reports, the loans and deposits between listed companies and the other companies of their multinational groups."
+# D-168: the pilot label, one sentence after the project description
+PILOT_SENTENCE = ("The 2025 assessment is a pilot: the method is applied for the first time and may be revised after "
+                  "the comments of the companies assessed.")
+OPENING_SENTENCE = OPENING_SENTENCE + " " + PILOT_SENTENCE
 NOT_JUDGE_SENTENCE = "The assessment does not judge whether interest rates within the group are fair; it assesses the transparency of the intra-group loans and deposits."
 
 
