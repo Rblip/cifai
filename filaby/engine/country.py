@@ -259,6 +259,8 @@ def _disclosures(company, position):
         interest = "stated"
     elif number(p.get("interest")) is not None:
         interest = "estimated"
+    elif basis == "not found":
+        interest = "not found"
     else:
         interest = "missing"
     early = [_term(p, k) for k in ("ending_early", "sale")]

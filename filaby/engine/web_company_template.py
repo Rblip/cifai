@@ -265,8 +265,8 @@ def company_web_document(c, document):
             if unmatched or not deposits:
                 metric.update(value="not known",qualifier="Register of group positions incomplete")
             else:
-                metric.update(value="No loans recorded" if balance_metric else "Not applicable",
-                              qualifier="No borrowing in the submitted register")
+                # D-185: no group loans: "none known" and "n.a.", without a qualifier
+                metric.update(value="none known" if balance_metric else "n.a.")
             metric["trace"] = _gap(register_note, register_refs, metric["value"])
         else:
             amounts, causes, reasons = [], [], []
@@ -291,10 +291,20 @@ def company_web_document(c, document):
             value = total(amounts) if amounts else None
             metric["value"] = "not known" if value is None else cur + " " + fmt(value,1,.001,True) + "m"
             if len(amounts)<len(loans) or unmatched:
-                part = f"{len(amounts)} of {len(loans)} registered " + ("loan" if len(loans)==1 else "loans")
-                metric["qualifier"] = ("Subtotal for " if amounts else "Available for ") + part
+                # D-185: "1 of 2 loans; L2: interest not entered"
+                missing_ids = []
+                for p in loans:
+                    amount = p["balance"].get(year) if balance_metric else p.get("home_tax_reduction")
+                    if bounds(amount) is None:
+                        rec = e.record("pos_end" if balance_metric else "int_group", year, p["id"])
+                        word = "not found" if "NOT_FOUND" in (rec.get("printed"), rec.get("value")) else (
+                            "not entered" if not rec or rec.get("printed") in (None, "") and rec.get("value") is None else "not known")
+                        what = "amount" if balance_metric else "interest"
+                        missing_ids.append(f"{labels.get(p['id'], p['id'])}: {what} {word}")
+                metric["qualifier"] = f"{len(amounts)} of {len(loans)} " + ("loan" if len(loans)==1 else "loans") + \
+                    ("; " + "; ".join(missing_ids) if missing_ids else "")
                 if unmatched:
-                    metric["qualifier"] += "; additional position direction unresolved"
+                    metric["qualifier"] += "; register of group positions incomplete"
                 metric["trace"] = _gap(" ".join(dict.fromkeys(reasons)), causes, metric["value"])
         metrics.append(metric)
 

@@ -322,7 +322,9 @@ def read_company(path, *, publication=False):
                               booking_entity=r[5], included_in_cash=r[4], note=r[8], joint=r[9],
                               balance=bal, average=scenarios(lambda a,b: (a+b)/2, bal[2024], bal[2025]),
                               interest=None if interest is None else abs(interest),
-                              interest_basis="reported" if interest is not None else "not found",
+                              interest_basis="reported" if interest is not None else (
+                                  "not found" if selected.get(("int_group", pid, 2025), {}).get("printed") == "NOT_FOUND"
+                                  else "not entered"),
                               terms={term: terms.get((pid, term), {}) for term in
                                      ("rate", "maturity", "ending_early", "sale")}, country_rate=rates.get(cp_country))
     orphans = {item for (var,item,y), row in selected.items()

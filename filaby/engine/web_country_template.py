@@ -865,6 +865,161 @@ def _ladder_section(countries, overview_doc):
     ])
 
 
+# ---------------------------------------------------------------- D-185: the note under section 1, fixed wording
+
+_ARTICLE = {"Netherlands": "the Netherlands", "United States": "the United States"}
+
+
+def _country_name(cp):
+    name = COUNTRIES.get(cp, cp)
+    return _ARTICLE.get(name, name)
+
+
+def _amount(value, currency):
+    shown = span(value, .001)
+    return "not known" if shown == "not known" else f"{currency} {shown} million"
+
+
+def _block_known(e):
+    def any_known(v):
+        if v is None:
+            return False
+        if isinstance(v, list):
+            return any(x is not None for x in v)
+        return True
+    return any_known(e.get("home")) or any_known(e.get("abroad"))
+
+
+def _gap_word(status):
+    return {"not found": "not found", "missing": "not entered"}.get(status, "not known")
+
+
+def _lender_basis(c, p):
+    from country import lender_funding
+    basis = lender_funding(c, p) or ""
+    low = basis.lower()
+    mix = re.match(r"(\d+%) own capital and (\d+%) borrowed money", basis)
+    if mix:
+        return f"from its accounts: {mix.group(1)} own capital, {mix.group(2)} borrowed money"
+    if low.startswith("funded with own capital"):
+        return "from its accounts: funded with its own capital"
+    if low.startswith("funded with borrowed money"):
+        return "from its accounts: funded with borrowed money"
+    if "combine lines" in low:
+        return "its accounts show the interest only with other income"
+    if "statutory rate" in low or "assumed" in low:
+        return "its accounts are not published"
+    return ""
+
+
+def _interest_basis(p):
+    basis = str(p.get("interest_basis") or "")
+    if basis.startswith("estimated: fixed rate"):
+        return "interest estimated from the stated rate and the average balance"
+    if basis.startswith("estimated: remainder of reported joint"):
+        return "interest estimated as the reported joint interest less that of the other positions"
+    if basis.startswith("estimated"):
+        return "interest estimated"
+    return ""
+
+
+def _section1_note(d, tax_notes):
+    """The note under the section 1 table, in the order and wording of D-185."""
+    from company import bounds as _bounds_of
+    home, currency, name = d["country"], d["currency"], d["name"]
+    lines = []
+    keep = lambda prefix: [t for t in tax_notes if t.startswith(prefix)]
+    # 1, 2: one line per block with positions abroad; a block whose tax change is not known keeps its D-171 line
+    for direction, title, where in (("loan", "Loans from group counterparties abroad", "lenders in"),
+                                    ("deposit", "Deposits with group counterparties abroad", "in")):
+        e = d["effects"][direction]
+        if not e["firms"]:
+            continue
+        special = [] if _block_known(e) else keep("the loan from abroad" if direction == "loan" else "the deposit abroad")
+        if not special:
+            n = len(e["firms"])
+            countries = ", ".join(_country_name(x) for x in sorted(e["countries"], key=_country_name)) or "not stated"
+            lines.append(f"{title}: {n} {'company' if n == 1 else 'companies'}; {where} {countries}; "
+                         f"interest for 2025 {_amount(e['interest'], currency)}.")
+        else:
+            lines.extend(special)
+    # 3: lender's country not stated
+    unknown_loans = [(c, p) for c, p, _ in entries(d, "loan") if not code(p.get("country"))
+                     and _booking(p, home) == home]
+    for t in keep("Loans from group counterparties, country not stated"):
+        if unknown_loans and all(c["currency"] == currency and interval(p.get("home_tax_reduction")) is not None
+                                 for c, p in unknown_loans):
+            maximum = sum(interval(p["home_tax_reduction"])[1] for c, p in unknown_loans)
+            t += f" If all of this interest was paid abroad, the tax saving at home would be at most {_amount(maximum, currency)}."
+        lines.append(t)
+    # 4: domestic loans (D-182)
+    lines.extend(keep("Loans from group counterparties in "))
+    # 5: the base of the percentages, only for blocks whose tax change is computed (D-170, D-171)
+    tax = {c["name"]: c.get("tax_paid") for c in d["companies"]}
+    parts = []
+    for direction in ("loan", "deposit"):
+        e = d["effects"][direction]
+        firms = sorted(e["firms"])
+        if not firms or not _block_known(e):
+            continue
+        known = [tax[f] for f in firms if tax.get(f) is not None]
+        amount = f"{currency} {sum(known) / 1000:,.0f} million" if len(known) == len(firms) else "not known"
+        who = firms[0] if len(firms) == 1 else ("the three companies" if len(firms) == 3 else f"the {len(firms)} companies")
+        part = f"{who} {amount}"
+        if part not in parts:
+            parts.append(part)
+    if parts:
+        lines.append("Percentages: of the corporate income tax paid for 2025 by the companies concerned, including "
+                     "subsidiaries taxed with them: " + "; ".join(parts) + ".")
+    if d.get("tax_excluded"):
+        lines.append("The corporate income tax paid is not known for " + ", ".join(d["tax_excluded"]) +
+                     "; its positions are in the amounts, not in the percentages.")
+    # 6, 7: per position abroad booked at home
+    for c, p, _ in d["all_positions"]:
+        cp = code(p.get("country"))
+        if _booking(p, home) != home or cp in (home, "", None):
+            continue
+        label = f"{c['name']}, {_publication_id(c, p)} ({_country_name(cp)})"
+        if p["direction"] == "loan":
+            lt = _bounds_of(p.get("lender_tax"))
+            if lt is None:
+                continue
+            pays = _per_100(lt[0]) if lt[0] == lt[1] else f"between {_per_100(lt[0])} and {_per_100(lt[1])}"
+            extra = [x for x in (_lender_basis(c, p), _interest_basis(p)) if x]
+            lines.append(f"{label}: the lender pays {pays} on 100 of interest" + "".join("; " + x for x in extra) + ".")
+        else:
+            rate = p.get("country_rate")
+            if rate is None:
+                continue
+            lines.append(f"{label}: the group company is assumed to deduct the interest at the statutory rate of "
+                         f"{span(rate, 100, 1, '%')}.")
+    # 8: what is not in the totals, with gap words
+    statuses = {(c["name"], p["id"]): f for c, p, f in d["all_positions"]}
+    nouns = {"country": "the counterparty's country", "booking_entity": "the booking country", "interest": "interest",
+             "deduction": "the tax deduction", "funding": "the lender's tax", "tau_B": "the company's tax rate",
+             "country_rate": "the statutory tax rate of the counterparty's country"}
+    gaps = []
+    positions = {(c["name"], p["id"]): (c, p) for c, p, _ in d["all_positions"]}
+    for direction in ("loan", "deposit"):
+        for record in d["zero_contributions"][direction]["interest"]:
+            if record.get("fields") == ["register"]:
+                gaps.append(f"{record['company']}: positions not entered")
+                continue
+            c, p = positions[record["company"], record["position"]]
+            st = statuses.get((c["name"], p["id"]), {})
+            # Template v0.62: an empty country cell means the report does not state the country (D-157)
+            what = ", ".join(f"{nouns.get(fl, fl)} " + ("not stated" if fl == "country" else _gap_word(st.get(fl)))
+                             for fl in record["fields"])
+            gaps.append(f"{c['name']}, {_publication_id(c, p)}: {what}")
+    gaps = list(dict.fromkeys(gaps))
+    if gaps:
+        lines.append("Not in the totals: " + "; ".join(gaps) + ".")
+    # 9: fixed close
+    lines.append("Amounts are rounded; the net is the sum of the rounded amounts. Withholding tax on interest is not "
+                 "included. The group gets only its share of the tax saving, but bears all the tax on the interest.")
+    return " ".join(lines)
+
+
 def country_page(d):
     name, companies = d["name"], d["companies"]
     tax_notes = d["document"]["sections"][0]["paragraphs"]
@@ -872,66 +1027,13 @@ def country_page(d):
     tax_notes = [n for n in tax_notes if "The break-even stake test covers" not in n]
     size_notes = list(d["document"]["sections"][1]["paragraphs"])
     size_causes, size_details = size_gaps(d)
-    scope_causes, scope_items = [], []
+    scope_causes = []
     for direction in ("loan","deposit"):
-        _, refs, items = contribution_gaps(d,direction,("interest",))
+        _, refs, _items = contribution_gaps(d,direction,("interest",))
         scope_causes.extend(refs)
-        scope_items.extend(items)
-    scope = (" Missing or unsuitable inputs for the interest totals: " + "; ".join(scope_items) + ".") if scope_items else ""
-    unknown_loans = [(c,p) for c,p,_ in entries(d,"loan") if not code(p.get("country"))
-                     and _booking(p,d["country"]) == d["country"]]
-    if unknown_loans and all(c["currency"]==d["currency"] and interval(p.get("home_tax_reduction")) is not None
-                             for c,p in unknown_loans):
-        maximum = sum(interval(p["home_tax_reduction"])[1] for c,p in unknown_loans) / 1000
-        scope += (f" For these {plural(len(unknown_loans),'loan')} with an unresolved lender country, "
-                  f"the conditional borrower-side cross-border saving is between 0 and {maximum:,.2f} million "
-                  f"{d['currency']}. The upper bound assumes all this interest was deducted in {name} and "
-                  "paid to foreign group lenders. A group aggregate can include more than one booking entity or lender.")
     scope_causes.extend(tax_base_refs(d))
-    # Preserve the source model's amounts, fiscal scope, qualified denominators,
-    # lender tax assumptions and notes on any hedged or allocated interest.
     take = next((p for p in tax_notes if p.startswith("By amount owed")), "")
-    notes = " ".join(p for p in tax_notes if p!=take)
-    # D-170: Add percentage note
-    # Calculate the tax bases for each block
-    loan_firms = set(d["effects"]["loan"]["firms"])  # Ensure it's a set
-    deposit_firms = set(d["effects"]["deposit"]["firms"])  # Ensure it's a set
-    # Get tax_paid for each company
-    company_tax = {c["name"]: c.get("tax_paid", 0) or 0 for c in d["companies"]}
-    # Calculate loan base (all three companies borrow from abroad)
-    loan_base = sum(company_tax[c] for c in loan_firms)
-    # Calculate deposit base (only Ejemplo Envases S.A. deposits abroad)
-    deposit_base = sum(company_tax[c] for c in deposit_firms)
-    # Format the percentage note - use the actual company names from deposit_firms
-    def format_base(firms_set, company_tax_dict):
-        """Format a set of firms and their tax base."""
-        if not firms_set:
-            return ""
-        sorted_firms = sorted(firms_set)
-        if len(sorted_firms) == 1:
-            firm_name = sorted_firms[0]
-            tax_amount = company_tax_dict.get(firm_name, 0) / 1000
-            return f"{firm_name} EUR {tax_amount:,.0f} million"
-        else:
-            total_tax = sum(company_tax_dict.get(f, 0) for f in sorted_firms) / 1000
-            if len(sorted_firms) == 3:
-                return f"the three companies EUR {total_tax:,.0f} million"
-            else:
-                return f"the {len(sorted_firms)} companies EUR {total_tax:,.0f} million"
-    # Format the note
-    loan_part = format_base(loan_firms, company_tax)
-    deposit_part = format_base(deposit_firms, company_tax)
-    if loan_part and deposit_part:
-        pct_note = f"Percentages: of the corporate income tax paid for 2025 by the companies concerned: {loan_part}; {deposit_part}."
-    elif loan_part:
-        pct_note = f"Percentages: of the corporate income tax paid for 2025 by the companies concerned: {loan_part}."
-    elif deposit_part:
-        pct_note = f"Percentages: of the corporate income tax paid for 2025 by the companies concerned: {deposit_part}."
-    else:
-        pct_note = "Percentages: of the corporate income tax paid for 2025 by the companies concerned."
-    # D-169: Add sentence below the table
-    # "The group gets only its share of the tax saving, but bears all the tax on the interest."
-    table_note = notes + scope + " " + pct_note + " " + "The group gets only its share of the tax saving, but bears all the tax on the interest."
+    table_note = _section1_note(d, tax_notes)
     # Use the same amount cells for the cards and the published tax table.
     # A missing input on one side of the loan does not suppress the other side.
     loan_amounts = {side: effect_cell(d, "loan", side) for side in ("home", "abroad")}
@@ -945,17 +1047,15 @@ def country_page(d):
     if "The break-even stake test covers" in takeaway_sentence:
         takeaway_sentence = ""
     
-    if takeaway_sentence:
-        takeaway = block("paragraph", "Take-aways. " + takeaway_sentence, share_refs)
-    else:
-        takeaway = block("paragraph","Take-aways. "+(take or ("The supported company loan balances do not give a break-even distribution."
-                         if excluded_shares else "The table gives the effects for identified cross-border group positions.")),share_refs)
+    # D-185: no take-aways sentence without a result to report
+    takeaway_text = takeaway_sentence or take
+    takeaway = block("paragraph", "Take-aways. " + takeaway_text, share_refs) if takeaway_text else None
     if share_refs:
         takeaway.update(output="Break-even shares by year-end loan balance",
                         reason="The distribution uses companies with complete year-end group loan balances. Missing balances: "
                         +", ".join(excluded_shares)+".")
     sec1 = section("1 Corporate income tax, 2025", [
-        block("table",tax_table(d, loan_amounts)), block("note",table_note,scope_causes),takeaway])
+        block("table",tax_table(d, loan_amounts)), block("note",table_note,scope_causes)] + ([takeaway] if takeaway else []))
     
     # D-176: Add "The break-even stake" section with chart
     loan_chart_section = _loan_chart_section(d)
