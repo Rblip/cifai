@@ -91,11 +91,6 @@
 # 32. D-178: the stylesheet and the assets. Copy scratchbook/tests_update8/assets/ (filaby-charts.css and the two
 #     diagram SVGs) to filaby/assets/; link the stylesheet from filaby/index.html; a function
 #     chart_html.style_tokens() that reads the :root variables of the stylesheet (the PDF uses it in group 34).
-test_chart_html.py::test_css_variables
-test_chart_html.py::test_css_colours_only_in_root
-test_chart_html.py::test_web_page_links_stylesheet
-test_chart_html.py::test_diagram_assets[lender-5]
-test_chart_html.py::test_diagram_assets[lender-25]
 
 # 33. D-178: the drawing module filaby/engine/chart_html.py turns each chart block into "html" (fixed class names,
 #     positions only as --fl-x / --fl-w / --fl-level / --fl-levels); the web page shows that html; nothing in it sets

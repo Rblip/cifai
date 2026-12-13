@@ -1,0 +1,76 @@
+/* FiLaby charts and diagram: the only place that decides how they look (D-178).
+   A website restyles them by setting these variables; nothing else needs to change.
+   Colours appear only in this :root block. */
+:root {
+  --fl-ink: #1A1D21;          /* text, stake lines, arrow heads */
+  --fl-muted: #5A5F66;        /* sublabels, axis, notes */
+  --fl-line: #4A4F57;         /* edges of shaded parts, flow lines */
+  --fl-track: #FAF9F6;        /* empty track */
+  --fl-rule: #E6E3DA;         /* row separators */
+  --fl-shade: #C9CDD2;        /* stakes at which the group gains */
+  --fl-hatch: #F1F2F4;        /* second stripe of the hatched band */
+  --fl-box: #FFFFFF;          /* diagram boxes */
+  --fl-box-edge: #C9C4B7;
+  --fl-box-main: #EEF0F2;     /* the listed company */
+  --fl-box-authority: #F6F5F1;
+  --fl-group: #FAF9F6;        /* the multinational group frame */
+  --fl-font: Inter, system-ui, sans-serif;
+  --fl-font-size: 13px;      /* charts; the diagram's texts scale with it */
+  --fl-strong: 600;
+}
+
+/* ---------------------------------------------------------------- charts */
+.fl-chart { margin: 8px 0; font-family: var(--fl-font); font-size: var(--fl-font-size); color: var(--fl-ink); }
+.fl-loans, .fl-ladder { }
+.fl-panel { margin: 0 0 12px; }
+.fl-panel-head { display: flex; gap: 8px; align-items: baseline; }
+.fl-panel-title { margin: 0; font-size: calc(var(--fl-font-size) * 1.1); font-weight: var(--fl-strong); }
+.fl-saving { color: var(--fl-muted); margin-left: 8px; }
+.fl-companies { position: relative; height: calc(20px + var(--fl-levels, 1) * 14px); margin-left: 38%; margin-right: 22%; }
+.fl-company { position: absolute; left: var(--fl-x); bottom: calc(2px + var(--fl-level, 0) * 14px); transform: translateX(-50%); white-space: nowrap; font-weight: var(--fl-strong); }
+.fl-row { display: grid; grid-template-columns: 38% 40% 22%; column-gap: 0; border-top: 1px solid var(--fl-rule); }
+.fl-label { padding: 2px 8px 2px 0; }
+.fl-sub, .fl-reference { display: block; color: var(--fl-muted); font-size: 0.9em; }
+.fl-country { color: var(--fl-muted); }
+.fl-approx { }
+.fl-country.fl-bold { font-weight: var(--fl-strong); color: var(--fl-ink); }
+.fl-track { position: relative; min-height: 20px; background: var(--fl-track); }
+.fl-shade { position: absolute; top: 4px; bottom: 4px; left: var(--fl-x); right: 0; background: var(--fl-shade); border-left: 2px solid var(--fl-line); }
+.fl-hatch { position: absolute; top: 4px; bottom: 4px; left: var(--fl-x); width: var(--fl-w);
+  background: repeating-linear-gradient(135deg, var(--fl-shade) 0 5px, var(--fl-hatch) 5px 10px); }
+.fl-stake, .fl-company-line { position: absolute; top: 0; bottom: 0; left: var(--fl-x); border-left: 2px solid var(--fl-ink); }
+.fl-stake { top: 2px; bottom: 2px; border-left-width: 3px; }
+.fl-result { padding: 2px 0 2px 8px; font-weight: var(--fl-strong); }
+.fl-result.fl-no { color: var(--fl-muted); }
+.fl-axis { position: relative; height: 18px; margin-left: 38%; margin-right: 22%; border-top: 1px solid var(--fl-ink); color: var(--fl-muted); font-size: 0.9em; }
+.fl-tick { position: absolute; left: var(--fl-x); top: 2px; transform: translateX(-50%); }
+.fl-axis-label { position: absolute; left: 100%; top: 2px; margin-left: 22px; white-space: nowrap; }
+.fl-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } /* for screen readers */
+
+/* narrow screens: label, track and result stacked */
+@media (max-width: 600px) {
+  .fl-row { grid-template-columns: 1fr; padding-bottom: 4px; }
+  .fl-result { padding-left: 0; }
+  .fl-companies, .fl-axis { margin-left: 0; margin-right: 0; }
+  .fl-axis { height: 36px; }
+  .fl-axis-label { position: absolute; left: 0; top: 18px; margin-left: 0; }
+}
+
+/* ---------------------------------------------------------------- diagram */
+.fl-diagram { width: 100%; max-width: 1100px; height: auto; display: block; font-family: var(--fl-font); }
+.fl-dg-group { fill: var(--fl-group); stroke: var(--fl-muted); stroke-dasharray: 5 4; }
+.fl-dg-group-title { font-size: calc(var(--fl-font-size) * 14 / 13); font-weight: var(--fl-strong); fill: var(--fl-muted); }
+.fl-dg-box { fill: var(--fl-box); stroke: var(--fl-box-edge); }
+.fl-dg-box-main { fill: var(--fl-box-main); stroke: var(--fl-line); }
+.fl-dg-box-authority { fill: var(--fl-box-authority); }
+.fl-dg-box-title { font-size: calc(var(--fl-font-size) * 15 / 13); font-weight: var(--fl-strong); fill: var(--fl-ink); }
+.fl-dg-box-sub { font-size: calc(var(--fl-font-size) * 14 / 13); fill: var(--fl-ink); }
+.fl-dg-band { stroke: var(--fl-line); stroke-width: 1; stroke-linejoin: round; }
+.fl-dg-saving { fill: var(--fl-shade); }
+.fl-dg-tax { fill: var(--fl-shade); }
+.fl-dg-band-label { font-size: calc(var(--fl-font-size) * 12.5 / 13); font-weight: var(--fl-strong); fill: var(--fl-ink); }
+.fl-dg-flow { fill: none; stroke: var(--fl-line); stroke-width: 2; }
+.fl-dg-dashed { stroke-dasharray: 7 6; }
+.fl-dg-own { fill: none; stroke: var(--fl-line); stroke-width: 3; stroke-dasharray: 0.1 6; stroke-linecap: round; }
+.fl-dg-head { fill: var(--fl-line); }
+.fl-dg-label { font-size: var(--fl-font-size); fill: var(--fl-muted); }
