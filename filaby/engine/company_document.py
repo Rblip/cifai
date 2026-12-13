@@ -63,6 +63,55 @@ def term(record):
     return str(value) if value is not None and value != "" else NA
 
 
+# D-187: sources as readers know them ("AR 2025, p. 203"), not as the team's document IDs.
+_SOURCE_LABELS = {}
+_TYPE_WORDS = {"CPA": "accounts", "GRP": "group report", "CBCR": "country-by-country report"}
+
+
+def set_sources(company):
+    """Translate the team's document IDs for this company from its Sources sheet."""
+    _SOURCE_LABELS.clear()
+    own = str(company.get("name") or "").casefold()
+    for s in company.get("sources") or []:
+        doc, issuer, kind, year = s.get("doc_id"), s.get("issuer"), str(s.get("type") or "").strip().upper(), s.get("year")
+        if not doc:
+            continue
+        year = str(int(year)) if isinstance(year, (int, float)) else str(year or "").strip()
+        same = not issuer or str(issuer).casefold() == own
+        word = kind if same and kind not in _TYPE_WORDS else _TYPE_WORDS.get(kind, kind)
+        label = " ".join(x for x in (word, year) if x)
+        _SOURCE_LABELS[str(doc)] = label if same else f"{issuer}, {label}"
+
+
+def source_label(doc_id):
+    return _SOURCE_LABELS.get(str(doc_id), str(doc_id))
+
+
+LENDER_BASIS = {
+    "C1 own accounts": "the lender's tax from its own accounts",
+    "D-156: lender's accounts combine lines": "the lender's accounts show the interest only with other income",
+    "counterparty country statutory rate": "the lender's accounts are not published; the statutory rate of its country is used",
+    "home statutory rate assumed": "the lender's accounts are not published; the statutory rate of its country is used",
+    "counterparty country rate unavailable": "the lender's country is not stated, so its tax rate is not known",
+    "counterparty country rate unavailable for this position": "the lender's country is not stated, so its tax rate is not known",
+}
+OWNER_BASIS = {"ownership stated in workbook": "stated in the report",
+               "100% assumed; ownership share not stated": "not stated; 100% assumed",
+               "parent or wholly owned": "the parent, or wholly owned"}
+
+
+def lender_basis_text(basis):
+    """D-187: the reader's wording for how the lender's tax was set."""
+    basis = str(basis or "")
+    if basis.startswith("Lender figures recorded in"):
+        return "the lender's tax from its accounts"
+    return LENDER_BASIS.get(basis, basis)
+
+
+def owner_basis_text(basis):
+    return OWNER_BASIS.get(str(basis or ""), str(basis or ""))
+
+
 def refs(records):
     # Repeated input rows can point to the same page. List each page only once per document.
     by_document = {}
@@ -71,7 +120,7 @@ def refs(records):
             pages = by_document.setdefault(str(r["doc_id"]), [])
             if r.get("page") is not None and str(r["page"]) not in pages:
                 pages.append(str(r["page"]))
-    return ". ".join(doc + (", p. " + ", ".join(pages) if pages else "")
+    return ". ".join(source_label(doc) + (", p. " + ", ".join(pages) if pages else "")
                      for doc, pages in by_document.items())
 
 
@@ -135,6 +184,7 @@ def rank_positions(positions):
 # 3. Use the same sections and published measures as the worked examples. Detailed
 # course tests (e.g. returns required on investment) belong in the staff comparison.
 def company_document(c, statement=None):
+    set_sources(c)
     year, name, cur = c["year"], c["name"], c["currency"]
     now, par, shared = c["annual"][year], c["parameters"], c["shared"]
     home = COUNTRY_NAMES.get(c["country"], c["country"])
@@ -335,8 +385,8 @@ def company_document(c, statement=None):
             p["outcome"], "Not known")
         stake_rows.append([label, pct(c["stake"]), fmt(c["tax_rate"], 1, 100, True),
                            fmt(p["lender_tax"], 1, 100, True), threshold, result])
-        assumptions.append(f"{label}. {p['lender_tax_basis']}. Group ownership of the counterparty: "
-                           f"{pct(p['owner_share'])} ({p['owner_share_basis']}).")
+        assumptions.append(f"{label}: {lender_basis_text(p['lender_tax_basis'])}. Group ownership of the counterparty: "
+                           f"{pct(p['owner_share'])} ({owner_basis_text(p['owner_share_basis'])}).")
     if loans:
         assumptions.insert(0, "The break-even stake equals the group's share of the counterparty's tax on "
                            "the interest, divided by the tax the borrowing company saves on that interest.")
@@ -541,7 +591,7 @@ def company_document(c, statement=None):
         paragraphs=section3_paragraphs,
         tables=[position_table(main)] if main else [], notes=details))
 
-    comment_paragraphs = ["No company statement was supplied for this document."]
+    comment_paragraphs = ["The company has not commented."]
     if statement is not None:
         required = ("text", "function", "date")
         if not isinstance(statement, dict) or any(not isinstance(statement.get(k), str) or
@@ -570,7 +620,7 @@ def company_document(c, statement=None):
                ["Dividends paid", millions(val("dividends_paid")), source("dividends_paid")],
                ["Cash and cash equivalents", millions(now.get("cash")), source("cash_end")],
                ["External borrowings", millions(val("debt_external")), source("debt_external")],
-               ["Year-end share price", f"{cur} {fmt(price)}", "Growth committee, share price"],
+               ["Year-end share price", f"{cur} {fmt(price)}", "Share price"],
                ["EBITDA", millions(now.get("EBITDA")), source("ebitda") or source("ebit", "da")],
                ["Domestic current income tax", millions(c["tax_paid"]), refs([c["tax_paid_source"]])],
                ["Interest deduction", deduction_detail, source("cur_tax", "int_expense_total", "int_income_total")],

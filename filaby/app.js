@@ -634,7 +634,7 @@ function reportPage(doc) {
     const adjusted = lead && s.blocks?.includes(lead) ? {...s,blocks:s.blocks.filter(b => b !== lead)} : s;
     add(sectionBody(adjusted),s.heading || "Results");
   }
-  for (const s of collection(doc.supplements)) add(sectionBody(s),s.heading || "Workbook detail");
+  if (!isPublication()) for (const s of collection(doc.supplements)) add(sectionBody(s),s.heading || "Workbook detail");
   const related = element("nav","related");
   related.setAttribute("aria-label","Related reports");
   for (const ref of collection(doc.links)) {

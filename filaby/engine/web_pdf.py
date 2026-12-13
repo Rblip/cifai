@@ -301,7 +301,8 @@ def write_report_pdf(report_document, output, *, dataset=None, font_directory=No
             page.add("Scope and method", "heading")
         for p in context:
             page.add(p)
-    for section in list(sections) + list(doc.get("supplements") or []):
+    # D-187: the supplements (tax amounts by position, workbook coverage) are check tables: draft only
+    for section in list(sections) + ([] if publication else list(doc.get("supplements") or [])):
         page.add(section.get("heading"), "heading")
         blocks = section.get("blocks")
         if blocks is None:

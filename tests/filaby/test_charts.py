@@ -15,7 +15,7 @@ LOAN_PARAGRAPH = (
     "capital is taxed on all the interest; one funded with borrowed money pays tax only on its margin, the difference "
     "between the interest it earns and the interest it pays. Shown for each company's largest group loan from abroad "
     "(or its largest group loan where none is from abroad) where the test gives a result. The shaded part shows the "
-    "stakes at which the group gains; the black line is the group's stake. The test is explained at [web address].")
+    "stakes at which the group gains; the black line is the group's stake.")   # D-187: no explainer address
 
 LADDER_HEADING = "3 Tax: how much of the borrowing company must the group own?"
 LADDER_P1 = (

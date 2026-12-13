@@ -14,7 +14,8 @@ import pytest
 
 from conftest import doc_text, norm
 
-CATCH_ALL = [r"Unavailable", r"[Uu]nrecorded", r"No company amount available", r"No attempt recorded",
+CATCH_ALL = [r"[Uu]navailable", r"[Uu]nrecorded", r"\bworkbook\b", r"\bsubmitted\b", r"source register",
+             r"\(P\d+\)", r"\[web address\]", r"\d million (?:EUR|PLN)\b", r"\b0\.0 times\b", r"No company amount available", r"No attempt recorded",
              r"not known million", r"not found million", r"\b(?:EUR|PLN) not\b", r"\bNone\b(?! found\.| of\b)"]
 
 FIXTURES = ["spain", "sa062", "c1_not_named", "c1_smaller", "lender_combined", "country_not_stated",
@@ -63,7 +64,7 @@ def test_domestic_line_saving_not_known(germany_gaps):
 def test_empty_cell_not_entered(germany_gaps):
     """The transparency table names the empty cell as not entered (not 'missing')."""
     t = norm(doc_text(country(germany_gaps)))
-    assert "Example S.A. (invented), L2 (P2): not entered" in t
+    assert "Example S.A. (invented), L2: not entered" in t   # D-187: no workbook IDs such as (P2)
     assert "(1 not entered)" in t
     assert not re.search(r"\(P\d\): missing", t)
 

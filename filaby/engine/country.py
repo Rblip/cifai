@@ -694,7 +694,7 @@ def _size_sentence(d, direction, year, firms):
     ebitda_count = sum(number(c["annual"].get(year, {}).get("EBITDA")) is not None for c in firms)
     value = d["ratios"][direction, year]
     label = "group-loan-to-EBITDA ratio" if direction=="loan" else "deposit-to-EBITDA ratio"
-    sentence = f"The {year} {label} was {span(value)}." if value is not None else f"The {year} {label} is unavailable."
+    sentence = f"The {year} {label} was {span(value)}." if value is not None else f"The {year} {label} is not known."
     n = len(firms)
     if balance_count < n or ebitda_count < n:
         noun = "company" if n==1 else "companies"
@@ -842,14 +842,22 @@ def country_document(d, committees):
             n = len(borrowers)
             complete = sum(change is not None for _,change in d["movements"])
             if complete:
-                text_change = f"Group loans changed by {span(d['loan_increase'], .001)} million {currency}"
-                if d["loan_increase_to_ebitda"] is not None:
-                    text_change += f", or {span(d['loan_increase_to_ebitda'])} times the reported 2025 EBITDA"
-                size_notes.append(text_change + f". The change uses balances for both years from {complete} of {n} borrowing companies.")
+                text_change = f"Group loans changed by {currency} {span(d['loan_increase'], .001, signed=True)} million in 2025"
+                r = d["loan_increase_to_ebitda"]
+                if r is not None:
+                    text_change += (", less than 0.1 times" if abs(r) < 0.05 else f", {span(abs(r))} times") + " the borrowers’ 2025 EBITDA"
+                size_notes.append(text_change + f"; the change counts the {complete} of {n} borrowing companies with amounts for both years.")
             else:
-                size_notes.append("The change in group loans is unavailable because no borrowing company supplied balances for both years.")
+                size_notes.append("The change in group loans is not known: no borrowing company has amounts for both years.")
         else:
-            size_notes.append(f"Group loans owed by the borrowing companies equalled {span(ratios['loan', 2025])} times their combined EBITDA in 2025 and {span(ratios['loan', 2024])} times in 2024. The year-end balance changed by {span(d['loan_increase'], .001)} million {currency}, or {span(d['loan_increase_to_ebitda'])} times the borrowers’ 2025 EBITDA.")
+            # D-187: amounts as "[currency] x million"; a ratio rounding to 0.0 reads "less than 0.1 times"
+            r = d['loan_increase_to_ebitda']
+            r_text = ("less than 0.1 times" if number(r) is not None and abs(r) < 0.05 else f"{span(abs(r) if number(r) is not None else r)} times")
+            changes = [(c, ch) for c, ch in d["movements"] if number(ch) is not None and ch != 0]
+            by_company = "; ".join(f"{c['name']} {currency} {span(ch, .001, signed=True)}" for c, ch in changes)
+            size_notes.append(f"Group loans owed by the borrowing companies equalled {span(ratios['loan', 2025])} times their combined EBITDA in 2025 and {span(ratios['loan', 2024])} times in 2024. "
+                              f"Group loans changed by {currency} {span(d['loan_increase'], .001, signed=True)} million in 2025, {r_text} the borrowers’ 2025 EBITDA"
+                              + (f": {by_company} million." if by_company else "."))
         for c, change in d["movements"]:
             if number(change) is None or change == 0:
                 continue
@@ -857,12 +865,13 @@ def country_document(d, committees):
             info = text(rec.get("note")) if isinstance(rec, dict) else ""
             quote = text(rec.get("quote")) if isinstance(rec, dict) else ""
             reported_purpose = text(rec.get("value")) if isinstance(rec, dict) else text(rec)
-            sentence = f"{c['name']}: change in loans of {span(change, .001, signed=True)} million {currency}."
+            sentence = ""
             if reported_purpose and reported_purpose not in ("none stated", "NOT_FOUND"):
-                sentence += f" Stated purpose: {reported_purpose}." + (f" The company reports “{quote}”." if quote else "")
+                sentence = f"{c['name']}: stated purpose: {reported_purpose}." + (f" The company reports “{quote}”." if quote else "")
             elif info:
-                sentence += " " + info[:1].upper() + info[1:].rstrip(".") + "."
-            size_notes.append(sentence)
+                sentence = f"{c['name']}: " + info[:1].lower() + info[1:].rstrip(".") + "."
+            if sentence:
+                size_notes.append(sentence)
     else:
         size_notes.append("None of the companies assessed reported group loans.")
     depositors = [c for c in d["companies"] if any(p["direction"] == "deposit" for p in c["positions"])]

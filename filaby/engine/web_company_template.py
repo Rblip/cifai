@@ -9,7 +9,8 @@ from copy import deepcopy
 from company import bounds, divide, scenarios, total
 from country import code
 from web_reference_layout import apply_layout, report_layout
-from company_document import COUNTRY_NAMES, fmt, pct, rank_positions, refs
+from company_document import (COUNTRY_NAMES, fmt, lender_basis_text, owner_basis_text, pct, rank_positions, refs,
+                              set_sources)
 
 OPENING_SENTENCE = "FiLaby is a CIFAI project at Humboldt-Universität zu Berlin in which teams of students assess, from published reports, the loans and deposits between listed companies and the other companies of their multinational groups."
 NOT_JUDGE_SENTENCE = "The assessment does not judge whether interest rates within the group are fair; it assesses the transparency of the intra-group loans and deposits."
@@ -154,6 +155,7 @@ class _Evidence:
 
 def company_web_document(c, document):
     """Fill the standard company publication with the amounts in this calculator run."""
+    set_sources(c)
     e = _Evidence(c)
     layout = report_layout("company")
     year, name, cur = c["year"], c["name"], c["currency"]
@@ -360,7 +362,7 @@ def company_web_document(c, document):
                                  "Earnings per share are required and must be nonzero",used+denom_cause)
         assessment.append([label,ps_cell,multiple_cell,basis])
     assess("Earnings per share (basic)",eps,local_source([e.record("eps")]),"The company’s basic earnings per share is unavailable",[e.value_ref("eps")],True)
-    assess(f"Share price, 31 December {year}",shared.get("price"),"Growth committee, assessment-date share price",
+    assess(f"Share price, 31 December {year}",shared.get("price"),"Share price on the assessment date",
            "The growth committee’s assessment-date share price is missing",[e.shared("price")],True)
     growth = c["results"].get("A1")
     growth_reason = " ".join(c.get("growth_screen") or []) or "The growth calculation requires earnings per share, the assessment-date share price and the cost of equity"
@@ -481,7 +483,10 @@ def company_web_document(c, document):
         ids = " and ".join(labels[x["id"]] for x in grouped)
         amount = p.get("joint_total") if len(members)>1 else p.get("interest")
         why, ic = interest_cause(p)
-        basis = why
+        # D-187: the team's search note goes to the explanation (draft); the cell shows the gap word
+        rec = e.record("int_group", year, p["id"])
+        basis = e.unavailable(why, ic, "not found" if rec.get("printed") == "NOT_FOUND" else
+                              "not entered" if rec.get("printed") in (None, "") else "not known")
         if amount is not None:
             if len(members)>1:
                 parts = [f"Reported together for {ids}: {money(amount)}."]
@@ -491,7 +496,10 @@ def company_web_document(c, document):
                         parts.append(f"{labels[member['id']]}: {money(member['interest'])} ({method}).")
                 basis = " ".join(parts)
             else:
-                basis = f"{p.get('interest_basis','Recorded').capitalize()}: {money(amount)}."
+                method = str(p.get('interest_basis') or 'recorded')
+                method = {"estimated: fixed rate times average balance": "estimated from the stated rate and the average balance",
+                          "estimated: remainder of reported joint interest": "estimated as the reported joint interest less that of the other positions"}.get(method, method)
+                basis = f"{method[0].upper() + method[1:]}: {money(amount)}."
                 if p.get("rate") is not None and p.get("average") is not None:
                     basis += f" {pct(p['rate'])} on an average balance of {money(p['average'])}."
         assess(f"Interest {'on' if loan else 'earned on'} {ids}, a year", amount,basis,why,ic)
@@ -528,7 +536,8 @@ def company_web_document(c, document):
                [e.value_ref("grp_nd_ebitda")])
     sections = [_section("1 Assessment results",[_table([str(year),"Per share",{"EUR":"Per euro of earnings","PLN":"Per zloty of earnings"}.get(cur,f"Per {cur} 1 of earnings"),"Basis"],assessment),
              deepcopy(layout["growth_note"]),
-             _block("paragraph",_join([f"Net debt in years of EBITDA, end of {year}. {name}:",leverage,". Parent group:",grp], " ")),
+             _block("paragraph",_join([f"Net debt in years of EBITDA, end of {year}. {name}:",_join([leverage,"."],""),
+                                       "Parent group:",_join([grp,"."],"")], " ")),
              _block("note", "Per euro of earnings: the amount per share divided by earnings per share (EPS).")])]
 
     method = layout["stake_method"].replace(" The test is explained in detail at [web address].","")
@@ -608,8 +617,8 @@ def company_web_document(c, document):
             stake_rows.append([labels[p["id"]],show(stake,pct,"The group’s stake in the borrower is unavailable",[e.value_ref("stake")]),
                                show(tax,lambda x:fmt(x,2,100,True),"The domestic tax saved per 100 of interest is unavailable",tcauses),
                                show(p.get("lender_tax"),lambda x:fmt(x,2,100,True),"The lender's country or applicable tax rate is unresolved",lcauses),th,outcome])
-            assumptions.append(f"{labels[p['id']]}: {p.get('lender_tax_basis') or 'The counterparty tax is unresolved'}. " +
-                               (f"Group ownership of the counterparty: {pct(p['owner_share'])} ({p['owner_share_basis']})." if p.get("owner_share") is not None else ""))
+            assumptions.append(f"{labels[p['id']]}: {lender_basis_text(p.get('lender_tax_basis')) or 'the lender’s tax is not known'}. " +
+                               (f"Group ownership of the counterparty: {pct(p['owner_share'])} ({owner_basis_text(p['owner_share_basis'])})." if p.get("owner_share") is not None else ""))
         stake_blocks += [_table(stake_headers,stake_rows),_block("note"," ".join([stake_footnote]+assumptions))]
     else:
         no_loan = _gap("The submitted Positions sheet records no borrowing from a group counterparty.",
@@ -639,20 +648,21 @@ def company_web_document(c, document):
             if missing:
                 hist = e.unavailable("No supported balance for the listed years",
                       [e.value_ref("pos_end",y,pid) for y in missing],
-                      (hist+"; " if hist else "") + ", ".join(map(str,missing))+": unavailable")
+                      (hist+"; " if hist else "") + ", ".join(map(str,missing))+": not found")
             pos_name = str(p["name"])
             if not p.get("named") and pos_name.lower().startswith("not named:"):
                 pos_name = pos_name.split(":",1)[1].strip()
             country_name = COUNTRY_NAMES.get(p.get("country"),p.get("country"))
+            country_name = {"Netherlands": "the Netherlands", "United States": "the United States"}.get(country_name, country_name)
             cp = pos_name + (f" ({country_name})" if country_name and country_name.casefold() not in pos_name.casefold() else "")
             if p.get("named") and str(p["name"]).casefold()==str(c.get("parent","")).casefold():
                 cp += ", the parent"
-            elif "cash pool" in str(p.get("note") or "").casefold():
+            elif "cash pool" in str(p.get("note") or "").casefold() and "cash pool" not in cp.casefold():
                 cp += ", cash pool"
             if not p.get("country") or not p.get("named"):
                 causes = ([e.pos_ref(p,"counterparty")] if not p.get("named") else []) + ([e.pos_ref(p,"country")] if not p.get("country") else [])
                 cp=e.unavailable("The company records no verified "+("counterparty name or country" if not p.get("country") and not p.get("named") else ("counterparty country" if not p.get("country") else "counterparty name")),
-                                 causes,cp+(" (country unconfirmed)" if not p.get("country") else ""))
+                                 causes,cp+("; country not stated" if not p.get("country") else ""))
             why, ic=interest_cause(p)
             interest_cell=show(p.get("interest"),money,why,ic)
             if p.get("joint_ids"):
@@ -724,10 +734,11 @@ def company_web_document(c, document):
             if not p.get("named") and pos_name.lower().startswith("not named:"):
                 pos_name = pos_name.split(":",1)[1].strip()
             country_name = COUNTRY_NAMES.get(p.get("country"),p.get("country"))
+            country_name = {"Netherlands": "the Netherlands", "United States": "the United States"}.get(country_name, country_name)
             cp = pos_name + (f" ({country_name})" if country_name and country_name.casefold() not in pos_name.casefold() else "")
             if p.get("named") and str(p["name"]).casefold()==str(c.get("parent","")).casefold():
                 cp += ", the parent"
-            elif "cash pool" in str(p.get("note") or "").casefold():
+            elif "cash pool" in str(p.get("note") or "").casefold() and "cash pool" not in cp.casefold():
                 cp += ", cash pool"
             # D-153: Per euro of earnings
             per_share_val = per_cell(p["balance"].get(year),"The closing position balance is unavailable",[e.value_ref("pos_end",year,pid)])
@@ -745,7 +756,7 @@ def company_web_document(c, document):
             [e.value_ref("pos_end",year,p["id"]) for p in positions_with_labels if p["balance"].get(year) is None],
             "All recorded positions are shown because their share of gross closing balances cannot be calculated.")))
     else:
-        section3.append(_block("note","Positions are ranked by gross year-end balances. Source IDs refer to the team’s source register."))
+        section3.append(_block("note","Positions are ranked by gross year-end balances."))
     details=document["sections"][2].get("notes",[])
     purposes=[s for s in details if s.startswith(("Purpose in ", "In 20", "In the same year", "in the same year", "Purpose: "))]
     if purposes:
@@ -793,6 +804,7 @@ def company_web_document(c, document):
                 joined = joined_years
             else:
                 joined = joined_purposes
+            joined = joined[:1].upper() + joined[1:]   # D-187: the team's quote starts a sentence
             section3.append(_block("paragraph", prefix + joined))
         else:
             section3.append(_block("paragraph",e.unavailable("The workbook gives no company statement explaining the purpose of the funding.",
@@ -853,7 +865,7 @@ def company_web_document(c, document):
     bank_cell=show(bank,money,"Cash outside group deposits requires the cash balance and the amount of each group deposit included in it",bank_causes)
     section3.append(_block("paragraph",_join(["Own cash. Cash at banks outside the group at year-end:",bank_cell])))
     sections.append(_section("3 The largest loan and deposit, and sources", section3))
-    statement=document["sections"][3].get("paragraphs",[]) or ["No company statement was supplied."]
+    statement=document["sections"][3].get("paragraphs",[]) or ["The company has not commented."]
     sections.append(_section("4 Information from the company",[_block("paragraph",v) for v in statement]))
 
     appendix = [appendix_table(smaller)] if smaller else [_block("paragraph","All recorded positions are listed in section 3.")]
@@ -890,8 +902,9 @@ def company_web_document(c, document):
         fields=("cp_int_income","cp_int_expense","cp_pbt","cp_particip","cp_tax")
         for p in loans:
             if p.get("has_funding_inputs"):
-                v=_join(["Equity-funded share",show(par.get("theta"),pct,"Lender funding requires the lender’s own interest income and expense",add_missing([("cp_int_income",year,"C1"),("cp_int_expense",year,"C1")])),
-                         "Tax on profit",show(par.get("tauL"),pct,"Lender tax requires its own adjusted profit and current tax",add_missing([(f,year,"C1") for f in fields[2:]])+[e.shared("min_tax")])])
+                # D-187: "own capital 30%; tax on profit 25%"
+                v=_join(["own capital",_join([show(par.get("theta"),pct,"Lender funding requires the lender’s own interest income and expense",add_missing([("cp_int_income",year,"C1"),("cp_int_expense",year,"C1")])),";"],""),
+                         "tax on profit",show(par.get("tauL"),pct,"Lender tax requires its own adjusted profit and current tax",add_missing([(f,year,"C1") for f in fields[2:]])+[e.shared("min_tax")])])
                 sr=local_source([e.record(f,year,"C1") for f in fields])
             elif p.get("lender_tax_basis")=="home statutory rate assumed":
                 v = f"{pct(p['lender_tax'])}, using the home statutory rate for this domestic group lender."
@@ -906,7 +919,7 @@ def company_web_document(c, document):
                 if p.get("is_c1"):
                     causes+=add_missing([(f,year,"C1") for f in fields])
                 reason="The workbook has no verified funding breakdown for this group lender"
-                v=e.unavailable(reason,causes, str(p.get("lender_tax_basis") or "Funding and tax unavailable") + ". Funding breakdown unavailable.")
+                v=e.unavailable(reason,causes, (lender_basis_text(p.get("lender_tax_basis")) or "the lender's tax is not known") + ". The lender's funding is not known.")
                 sr=refs([e.record(f,year,"C1") for f in fields]) if p.get("is_c1") else ""
                 if not sr:
                     sr=e.unavailable(reason,causes)
@@ -914,7 +927,7 @@ def company_web_document(c, document):
                      else "Funding and tax of the group counterparty of "+labels[p["id"]])
             figures.append([label,v,sr])
     appendix.append(_table(["Company figures","Value","Source"],figures))
-    appendix.append(_block("note","Source identifiers refer to the documents listed in section 3 and the source register."))
+    appendix.append(_block("note","Sources: AR annual report; FS single-entity accounts; MR management report; ANN announcement; p. page."))
     glossary = deepcopy(layout["glossary"])
     if any("cash pool" in str(p.get("note") or "").casefold().replace("-"," ") for p in positions_with_labels):
         at = next(i for i,run in enumerate(glossary["runs"]) if run["text"]=="Cost of equity:")

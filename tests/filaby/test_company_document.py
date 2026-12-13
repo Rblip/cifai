@@ -171,7 +171,7 @@ def test_purpose_example_sa(spain):
 def test_purpose_logistica(spain):
     text = norm(paragraph(section(spain.doc("Ejemplo Logística S.A."), "3 "), "Purpose stated by the company."))
     assert text == ('Purpose stated by the company. The increase of L1 in 2025, EUR 50 million: "to finance the '
-                    'purchase of warehouses near Valencia" (EL_AR_2025, p. 66).')
+                    'purchase of warehouses near Valencia" (AR 2025, p. 66).')   # D-187: sources as readers know them
 
 
 def test_maturity_example_sa(spain):

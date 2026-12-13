@@ -542,7 +542,7 @@ def coverage_cell(d, direction, key):
         # D-171: For funding row, don't list exceptions for positions where name is not stated
         # (they're already listed in the "Group counterparty named" row)
         if status != "stated" and not (key == "funding" and f.get("name") != "stated"):
-            exceptions.append(f"{c['name']}, {_publication_id(c,p)} ({p['id']}): {'not entered' if status == 'missing' else status}")
+            exceptions.append(f"{c['name']}, {_publication_id(c,p)}: {'not entered' if status == 'missing' else status}")
             refs.extend(causes)
     description = "; ".join(exceptions)
     exceptions_cell = detail(description, "These entries were partly disclosed, estimated or unresolved.", refs, trace_only=True, trace_role="disclosure") if exceptions else "—"
@@ -666,7 +666,7 @@ def _loan_chart_section(d):
         "capital is taxed on all the interest; one funded with borrowed money pays tax only on its margin, the difference "
         "between the interest it earns and the interest it pays. Shown for each company's largest group loan from abroad "
         "(or its largest group loan where none is from abroad) where the test gives a result. The shaded part shows the "
-        "stakes at which the group gains; the black line is the group's stake. The test is explained at [web address].")
+        "stakes at which the group gains; the black line is the group's stake.")
     
     # Get all C1 positions with known results
     # D-176: only loans tested whose result is known (outcome is "above", "below", or "equal")
@@ -1071,8 +1071,7 @@ def country_page(d):
         block("paragraph",disclosure_scope + " Each company, counterparty and direction counts once. "
               "The purpose row covers loans whose balances rose from 2024 to 2025."),
         block("table",disclosure_table(d,"loan")),
-        block("note","A partial entry means the report gives only part of the information requested. "
-              "The tax estimates exclude withholding tax."),
+        block("note","A partial entry means the report gives only part of the information requested."),
         block("table",disclosure_table(d,"deposit")),block("table",access),
         block("note",access_note+" The public country-by-country reports’ figures do not enter these tax estimates.",access_refs),
         block("note",GLOSSARY)])
