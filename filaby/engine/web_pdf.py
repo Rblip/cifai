@@ -105,11 +105,19 @@ def _safe_note(value):
 
 # 2. Preserve group rows, column spans, and the links between displayed amounts
 # and their explanations. Split wide inventories into panels with repeated row IDs.
+from markers import MARK
+
+DRAFT_NOTE = "Draft for checking. The published version has no notes on reported figures."
+DRAFT_LEGEND = (DRAFT_NOTE + " " + MARK + " Information that must exist is missing: correct the workbook; the note "
+                "for each marker names the cell.")
+
+
 class _Report:
-    def __init__(self, styles):
+    def __init__(self, styles, publication=True):
         self.styles = styles
         self.story = []
         self.notes = {}
+        self.publication = publication
 
     def text(self, value, style="body"):
         html = _xml(value)
@@ -124,7 +132,10 @@ class _Report:
                         part = "<i>" + part + "</i>"
                     parts.append(part)
                 html = "".join(parts)
-            if value.get("reason"):
+            if value.get("flag") and not self.publication:
+                # D-186: marker for missing information students must correct
+                html = f'<font color="#b3261e"><b>{MARK}</b></font> ' + html
+            if value.get("reason") and not self.publication:
                 key = value.get("trace_id") or json.dumps([value["reason"], value.get("causes")], sort_keys=True, default=str)
                 if key not in self.notes:
                     self.notes[key] = (len(self.notes) + 1, value)
@@ -223,7 +234,8 @@ class _Report:
             self.add(block.get('text'), 'body')
 
     def explain(self):
-        if not self.notes:
+        # D-186: the published version has no notes on reported figures (they cite workbook cells)
+        if not self.notes or self.publication:
             return
         self.story.append(CondPageBreak(100))
         self.add("Notes on reported figures", "heading")
@@ -246,14 +258,19 @@ class _Report:
 
 # 3. Print the headings, figures, scope, detailed sections and cited workbook
 # rows supplied for this particular report. No dataset-specific copy is added.
-def write_report_pdf(report_document, output, *, dataset=None, font_directory=None):
-    """Write a PDF to a path or writable binary stream from one web document."""
+def write_report_pdf(report_document, output, *, dataset=None, font_directory=None, publication=True):
+    """Write a PDF to a path or writable binary stream from one web document.
+
+    publication=False writes the draft for students and the course team: markers on missing information that must be
+    corrected (D-186) and the notes on reported figures with their workbook cells."""
     with FONT_LOCK:
         styles = _styles(font_directory)
-    page = _Report(styles)
+    page = _Report(styles, publication)
     doc = report_document
     title = _text(doc.get("title") or doc.get("name") or "FiLaby report")
     page.add(title, "title")
+    if not publication:
+        page.add(DRAFT_LEGEND if doc.get("flags") else DRAFT_NOTE, "note")
     page.add(doc.get("specimen_warning"), "note")
     metrics = doc.get("metrics") or []
     if metrics:

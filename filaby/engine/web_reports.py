@@ -120,6 +120,9 @@ def build_bundle(documents, companies, countries, checks, coverage, example, com
     inputs = [c["path"] for c in companies] + list(committees["files"].values())
     report["input_issues"] = check_workbooks(inputs, report["dataset"])
     report["missing"] = annotate_missing(report["documents"], companies, committees)
+    # D-186: markers for missing information students must correct (shown in the draft version only)
+    from markers import mark_documents
+    mark_documents(report["documents"], companies)
     return report
 
 
@@ -143,8 +146,18 @@ def save_report_files(directory, bundle, *, font_directory=None):
         identifier = document["id"]
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", identifier):
             raise ValueError(f"Invalid report identifier: {identifier!r}")
-        document["pdf"] = f"pdf/{identifier}.pdf"
-        write_report_pdf(document, pdf_folder / f"{identifier}.pdf", font_directory=font_directory)
+        # D-186: the example is published as is; teams get a draft (markers and notes) and a published version
+        if bundle.get("dataset") == "example":
+            document["pdf"] = f"pdf/{identifier}.pdf"
+            write_report_pdf(document, pdf_folder / f"{identifier}.pdf", font_directory=font_directory,
+                             publication=True)
+        else:
+            document["pdf"] = f"pdf/{identifier}.pdf"
+            document["pdf_publication"] = f"pdf/{identifier}-publication.pdf"
+            write_report_pdf(document, pdf_folder / f"{identifier}.pdf", font_directory=font_directory,
+                             publication=False)
+            write_report_pdf(document, pdf_folder / f"{identifier}-publication.pdf", font_directory=font_directory,
+                             publication=True)
     payload = json.dumps(bundle, ensure_ascii=False, allow_nan=False, default=str)
     (directory / "report.json").write_text(payload, encoding="utf-8")
     return payload

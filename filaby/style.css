@@ -272,3 +272,8 @@ dd { margin:0; overflow-wrap:anywhere; white-space:pre-line; }
 .sample-workbooks h3 { margin:0 0 6px; font-size:1rem; }
 .sample-workbooks ul { margin:0; padding:0; list-style:none; }
 .sample-workbooks li { margin:6px 0; overflow-wrap:anywhere; }
+/* D-186: markers for missing information (draft version only) */
+.flag { color:#b3261e; font-weight:700; }
+.flag-legend { font-size:.85rem; color:#4c3a52; margin:.4em 0 0; }
+.publication-switch { display:inline-flex; align-items:center; gap:.3em; font-size:.85rem; margin-left:.8em; }
+@media print { .publication-switch,.flag-legend { display:none!important; } }

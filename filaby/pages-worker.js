@@ -81,6 +81,11 @@ self.onmessage = async ({data}) => {
       const bytes = python.FS.readFile(out + "/pdf/" + doc.id + ".pdf");
       pdfs[doc.id] = bytes;
       transfers.push(bytes.buffer);
+      if (doc.pdf_publication) {
+        const published = python.FS.readFile(out + "/pdf/" + doc.id + "-publication.pdf");
+        pdfs[doc.id + "-publication"] = published;
+        transfers.push(published.buffer);
+      }
     }
     self.postMessage({id, report, checker, pdfs}, transfers);
   } catch (error) {
