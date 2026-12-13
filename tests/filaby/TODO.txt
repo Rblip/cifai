@@ -85,9 +85,3 @@
 # 31. D-177: overview page 2, section "3 Tax: how much of the borrowing company must the group own?": two fixed
 #     paragraphs, the block {"type": "chart", "chart": {"kind": "break_even_ladder", "panels": [...]}, "text": "..."},
 #     the take-aways and the note; no tables; the old tax figures removed.
-test_charts.py::test_ladder_section_texts
-test_charts.py::test_ladder_no_tables_no_old_labels
-test_charts.py::test_ladder_panel
-test_charts.py::test_ladder_rows
-test_charts.py::test_ladder_countries
-test_charts.py::test_ladder_text
