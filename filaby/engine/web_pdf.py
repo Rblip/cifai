@@ -23,6 +23,9 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
     CondPageBreak, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
+from reportlab.graphics.shapes import Line, Polygon
+# D-178: chart_pdf uses style_tokens from chart_html
+from chart_html import style_tokens  # noqa: F401
 
 
 # 1. Embed a Unicode font so names, currencies and citations remain selectable.
@@ -205,6 +208,19 @@ class _Report:
             minimum = sum(selected) * .075
             self.grid(output, [max(w, minimum) for w in selected], len(expanded), groups, merged)
 
+    def chart(self, block):
+        """Draw a chart block as a reportlab Drawing."""
+        # D-178: Use chart_flowable from chart_pdf module
+        try:
+            from chart_pdf import chart_flowable
+            drawing = chart_flowable(block)
+            if drawing:
+                self.story.append(drawing)
+                self.story.append(Spacer(1, 10))
+        except ImportError:
+            # Fallback: print the text
+            self.add(block.get('text'), 'body')
+
     def explain(self):
         if not self.notes:
             return
@@ -277,6 +293,8 @@ def write_report_pdf(report_document, output, *, dataset=None, font_directory=No
             kind = block.get("type") if isinstance(block, dict) else "paragraph"
             if kind == "table":
                 page.table(block["table"])
+            elif kind == "chart":
+                page.chart(block)
             else:
                 page.add(block, "note" if kind == "note" else "body")
     page.explain()

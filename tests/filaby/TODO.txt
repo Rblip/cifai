@@ -98,8 +98,4 @@
 
 # 34. D-178: the PDF draws both charts. A module filaby/engine/chart_pdf.py with chart_flowable(block) returns a
 #     reportlab Drawing built from block["chart"] (labels, results, axis, shaded parts, stake lines), with its colours
-#     from chart_html.style_tokens(); web_pdf.py uses it for chart blocks instead of printing block["text"].
-test_chart_html.py::test_pdf_draws_loans
-test_chart_html.py::test_pdf_draws_ladder
-test_chart_html.py::test_pdf_uses_chart_flowable
-test_chart_html.py::test_pdf_uses_the_stylesheet_values
+#     from chart_html.style_tokens(); web_pdf.py uses it for chart blocks instead of printing block["text"]."
