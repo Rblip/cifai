@@ -130,6 +130,6 @@ def test_d169_sentence_below_table(spain):
 
 def test_d173_section3_rows(spain):
     labels = [r[0] for t in tables_of(spain) for r in rows(t)]
-    assert "Repaying early; what happens if the company is sold" in labels
+    assert "Whether it can be repaid early; what happens if the company is sold" in labels   # D-173 amended 13 Dec
     assert not [l for l in labels if "Ending early" in l or "ended early" in l]
     assert "Deducting the interest saves tax (tax paid; interest below the legal cap)" in labels

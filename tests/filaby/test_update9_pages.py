@@ -47,7 +47,7 @@ SECTION3_LOANS = {
     "Its country": "4 of 4",
     "Interest rate, or how it is set": "3 of 4",
     "Maturity": "3 of 4",
-    "Repaying early; what happens if the company is sold": "1 of 4",
+    "Whether it can be repaid early; what happens if the company is sold": "1 of 4",   # D-173 amended 13 Dec
 }
 
 
@@ -70,8 +70,8 @@ ABOUT = ("It summarizes the country pages. Assessed were 3 listed companies in S
          "one. In brackets: the number of loans or deposits behind a figure.")
 
 FINDINGS = [
-    ("1 of 5", "loans and deposits: the reports state what happens to it if the company is sold or it is repaid "
-               "early (5)."),
+    ("1 of 5", "loans and deposits: the reports state whether it can be repaid early or what happens to it if the "
+               "company is sold (5)."),   # D-173 amended 13 Dec
     ("2 of 3", "loans from abroad or from a country not stated: the reports found state how the lender is funded, "
                "which affects the tax it pays on the interest (3)."),
     ("3 of 5", "loans and deposits: the interest for the year is reported for the position itself (5)."),
@@ -80,7 +80,7 @@ FINDINGS = [
 WHO = [["named", "4 of 5 (5)"], ["its country stated", "5 of 5 (5)"],
        ["its funding and tax published (loans from abroad or from a country not stated)", "2 of 3 (3)"]]
 
-GAPS = [["1. What happens if the company is sold, or the position is repaid early", "4 of 5 (5)"],
+GAPS = [["1. Whether the position can be repaid early, or what happens to it if the company is sold", "4 of 5 (5)"],   # D-173 amended
         ["2. The interest for the year on the position itself", "2 of 5 (5)"],
         ["3. The interest rate, or how it is set", "1 of 5 (5)"],
         ["4. Maturity, or notice for withdrawing", "1 of 5 (5)"]]

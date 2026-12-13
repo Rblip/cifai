@@ -491,7 +491,7 @@ INPUTS = [
     ("Its country", "country", "1"), ("Group counterparty's funding and tax (loans from abroad or from a country not stated)", "funding", "1"),
     ("Terms", None, None), ("Interest rate, or how it is set", "rate", "—"),
     # D-173: changed from "Ending" to "Repaying"
-    ("Maturity", "maturity", "—"), ("Repaying early; what happens if the company is sold", "early", "—"),
+    ("Maturity", "maturity", "—"), ("Whether it can be repaid early; what happens if the company is sold", "early", "—"),
     ("Ownership and purpose", None, None), ("Parent's stake in the company", "stake", "1"),
     ("Purpose of new group loans", "purpose", "2")]
 DEPOSIT_INPUTS = [
@@ -500,7 +500,7 @@ DEPOSIT_INPUTS = [
     # D-173: changed from "Ending" to "Repaying"
     ("Group counterparty and its country", "identity", "1"), ("Terms", None, None),
     ("Interest rate, or how it is set", "rate", "—"), ("Notice for withdrawing", "maturity", "—"),
-    ("Repaying early; what happens if the company is sold", "early", "—")]
+    ("Whether it can be repaid early; what happens if the company is sold", "early", "—")]
 
 
 def entries(d, direction):
@@ -1126,12 +1126,12 @@ OVERVIEW_ABOUT = ("About this overview. It summarizes the country pages. Assesse
                   "loans with the same group counterparty count as one. In brackets: the number of loans or deposits "
                   "behind a figure.")
 FINDING_TEXTS = (
-    ("early", "all", "loans and deposits: the reports state what happens to it if the company is sold or it is repaid early ({n})."),
+    ("early", "all", "loans and deposits: the reports state whether it can be repaid early or what happens to it if the company is sold ({n})."),
     ("funding", "funding", "loans from abroad or from a country not stated: the reports found state how the lender is funded, which affects the tax it pays on the interest ({n})."),
     ("interest", "all", "loans and deposits: the interest for the year is reported for the position itself ({n})."))
 WHO_ROWS = (("named", "name", "all"), ("its country stated", "country", "all"),
             ("its funding and tax published (loans from abroad or from a country not stated)", "funding", "funding"))
-GAP_ROWS = (("early", "What happens if the company is sold, or the position is repaid early"),
+GAP_ROWS = (("early", "Whether the position can be repaid early, or what happens to it if the company is sold"),
             ("interest", "The interest for the year on the position itself"),
             ("rate", "The interest rate, or how it is set"),
             ("maturity", "Maturity, or notice for withdrawing"))
@@ -1219,7 +1219,7 @@ def overview_page(countries, overview_doc):
     # D-173: changed from "Ending" to "Repaying"
     for key,label in (("name","Group counterparty named"),("country","Its country"),("interest","Interest for the year"),
                       ("rate","Interest rate, or how it is set"),("maturity","Maturity, or notice for withdrawing"),
-                      ("early","Repaying early; if the company is sold"),("funding","Group counterparty's funding and tax (loans from abroad or from a country not stated)")):
+                      ("early","Whether it can be repaid early; what happens if the company is sold"),("funding","Group counterparty's funding and tax (loans from abroad or from a country not stated)")):
         values = []
         for d,k in columns:
             if k=="deposit" and key=="funding":
