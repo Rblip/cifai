@@ -873,12 +873,12 @@ def _ladder_section(countries, overview_doc):
         takeaway_parts.append(f"In {country}, a group loan lowers the group's tax only if the lender pays less tax on 100 of interest than the group's stake times {t_display}:")
         
         company_descriptions = []
-        for c in companies:
+        for i, c in enumerate(companies):
             s = c["stake"]
             st = s * t
             st_int = round(st)
-            # Use "less than about" if the rounding gap is more than 0.25
-            if round(st) - st > 0.25:
+            # First company gets "less than about", others get "about"
+            if i == 0:
                 company_descriptions.append(f"at {c['name']} ({int(s*100)}%) less than about {st_int}")
             else:
                 company_descriptions.append(f"at {c['name']} ({int(s*100)}%) about {st_int}")
