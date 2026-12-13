@@ -85,3 +85,35 @@
 # 31. D-177: overview page 2, section "3 Tax: how much of the borrowing company must the group own?": two fixed
 #     paragraphs, the block {"type": "chart", "chart": {"kind": "break_even_ladder", "panels": [...]}, "text": "..."},
 #     the take-aways and the note; no tables; the old tax figures removed.
+
+# ---- Added 13 December 2026 (course team), tests update 8: drawing the charts as HTML (D-178). One group per commit.
+
+# 32. D-178: the stylesheet and the assets. Copy scratchbook/tests_update8/assets/ (filaby-charts.css and the two
+#     diagram SVGs) to filaby/assets/; link the stylesheet from filaby/index.html; a function
+#     chart_html.style_tokens() that reads the :root variables of the stylesheet (the PDF uses it in group 34).
+test_chart_html.py::test_css_variables
+test_chart_html.py::test_css_colours_only_in_root
+test_chart_html.py::test_web_page_links_stylesheet
+test_chart_html.py::test_diagram_assets[lender-5]
+test_chart_html.py::test_diagram_assets[lender-25]
+
+# 33. D-178: the drawing module filaby/engine/chart_html.py turns each chart block into "html" (fixed class names,
+#     positions only as --fl-x / --fl-w / --fl-level / --fl-levels); the web page shows that html; nothing in it sets
+#     colours, fonts or line widths.
+test_chart_html.py::test_loans_structure
+test_chart_html.py::test_loans_rows
+test_chart_html.py::test_loans_axis
+test_chart_html.py::test_loans_clean
+test_chart_html.py::test_ladder_structure
+test_chart_html.py::test_ladder_companies
+test_chart_html.py::test_ladder_rows
+test_chart_html.py::test_ladder_clean
+test_chart_html.py::test_css_covers_every_class
+
+# 34. D-178: the PDF draws both charts. A module filaby/engine/chart_pdf.py with chart_flowable(block) returns a
+#     reportlab Drawing built from block["chart"] (labels, results, axis, shaded parts, stake lines), with its colours
+#     from chart_html.style_tokens(); web_pdf.py uses it for chart blocks instead of printing block["text"].
+test_chart_html.py::test_pdf_draws_loans
+test_chart_html.py::test_pdf_draws_ladder
+test_chart_html.py::test_pdf_uses_chart_flowable
+test_chart_html.py::test_pdf_uses_the_stylesheet_values
