@@ -74,6 +74,8 @@ window.createFiLabyPagesClient = function(config) {
         const bytes = result.pdfs[doc.id];
         if (!bytes?.byteLength) throw new Error("The calculator could not create the PDF for " + doc.title + ".");
         pdfs.set(doc.id,URL.createObjectURL(new Blob([bytes],{type:"application/pdf"})));
+        const published = result.pdfs[doc.id + "-publication"];
+        if (published?.byteLength) pdfs.set(doc.id + "-publication",URL.createObjectURL(new Blob([published],{type:"application/pdf"})));
       }
     } catch (error) {
       for (const url of pdfs.values()) URL.revokeObjectURL(url);
@@ -89,8 +91,10 @@ window.createFiLabyPagesClient = function(config) {
       const current = saved.get(dataset);
       return {dataset,report:current?.report || null,checker:current?.checker || null,job:null};
     },
-    pdfURL(dataset,doc) {
-      return saved.get(dataset)?.pdfs?.get(doc.id) || (dataset==="example" && doc.pdf ? assetURL(doc.pdf) : "");
+    pdfURL(dataset,doc,publication = false) {
+      const pdfs = saved.get(dataset)?.pdfs;
+      return (publication && pdfs?.get(doc.id + "-publication")) || pdfs?.get(doc.id) ||
+        (dataset==="example" && doc.pdf ? assetURL(doc.pdf) : "");
     },
     workbooks:config.workbooks,
     assetURL,

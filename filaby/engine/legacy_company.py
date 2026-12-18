@@ -106,7 +106,7 @@ def _values(rows, warnings):
         unit = str(row[12] or "").strip().lower()
         value = (scenarios(lambda a,b: a*b, printed, AMOUNT_SCALE.get(unit))
                  if row[10] == "amount" else printed)
-        if row[11] == "NOT_FOUND" and str(row[18]).casefold().startswith("amount 0: no such line in"):
+        if row[11] == "NOT_FOUND" and str(row[18] or "").casefold().startswith("amount 0:"):
             value = 0
         if value is not None and num(row[19]) is None:
             warnings.append(f"Values!T{i}: recovered the entered number from L{i} and scale M{i}.")

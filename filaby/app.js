@@ -17,6 +17,15 @@ let loadNumber = 0;
 let jobTimer;
 let jobSending = false;
 let explanationNumber = 0;
+// D-186: the published version hides the markers and the explanations that cite workbook cells.
+let publicationChoice = null;
+const isPublication = () => publicationChoice ?? (selected === "example");
+const MARK = "\u25CF";
+function flagMark() {
+  const m = element("span","flag",MARK + " ");
+  m.title = "Information that must exist is missing: correct the workbook.";
+  return m;
+}
 let message = "";
 let messageIsError = false;
 
@@ -117,15 +126,17 @@ function metrics(items) {
     const submitted = typeof m.value === "object" ? m.value?.text : m.value;
     const text = present(submitted) ? submitted : m.trace?.text;
     const missing = !present(text) || /^[\s—–-]*$/.test(String(text));
-    const amount = missing ? "Unavailable" : richText(present(submitted) ? m.value : text);
-    const amountLine = element("div","kpi-amount",element("strong","value",amount));
+    const amount = missing ? "not known" : richText(present(submitted) ? m.value : text);
+    const strong = element("strong","value",amount);
+    if (!isPublication() && [m.trace,m.value].some(v => v?.flag)) strong.prepend(flagMark());
+    const amountLine = element("div","kpi-amount",strong);
     if (m.qualifier) amountLine.append(element("span","kpi-qualifier",richText(m.qualifier)));
     const cell = element("div","kpi",amountLine,element("span","label",m.label));
     const detail = m.detail || m.note;
     const trace = [m.trace,m,m.value,detail].find(item => item?.reason || item?.causes?.length);
     if (detail || trace) {
       const line = element("small","",richText(detail || ""));
-      if (trace) {
+      if (trace && !isPublication()) {
         const scope = m.qualifier?.text || m.qualifier;
         const context = scope ? m.label + ". " + scope : m.label;
         line.append(detail ? " " : "",explanation(trace,context));
@@ -354,6 +365,8 @@ function explanation(value, context = "") {
 }
 function reportValue(value) {
   const part = richText(value);
+  if (isPublication()) return part;
+  if (value && typeof value === "object" && value.flag) part.prepend(flagMark());
   if (value && typeof value === "object" && (value.reason || value.causes?.length)) part.append(" ",explanation(value));
   return part;
 }
@@ -440,8 +453,17 @@ function paragraph(value,note = false) {
 function sectionBody(s) {
   const block = element("section", s.new_page ? "results-section page-start" : "results-section",element("h2","",s.heading || "Results"));
   if (Array.isArray(s.blocks)) {
+    const findings = s.blocks.filter(b => b.type === "finding");
+    if (findings.length) block.append(metrics(findings.map(b => ({label: b.text, value: b.figure}))));
     for (const b of s.blocks) {
-      if (b.type === "table" && b.table) block.append(wrapTable(b.table,s.heading,true));
+      if (b.type === "finding") continue;
+      if (b.type === "chart" && present(b.html)) {
+        // D-178: the engine's chart html; its look comes from assets/filaby-charts.css.
+        const holder = element("div","chart");
+        holder.innerHTML = b.html;
+        block.append(holder);
+      }
+      else if (b.type === "table" && b.table) block.append(wrapTable(b.table,s.heading,true));
       else if (present(b.text) || b.runs?.length) block.append(paragraph(b,b.type === "note"));
     }
   } else {
@@ -535,16 +557,30 @@ function reportPage(doc) {
   article.setAttribute("aria-label",kind);
   main.append(crumbs(kind),article);
   const title = doc.title || doc.name;
-  const header = heading(title,kind + " · " + datasets[selected]);
+  const header = heading(title,"FiLaby, 2025 · pilot assessment · " + kind + " · " + datasets[selected]);   // D-168
   if (title.length > 65) header.classList.add("long-title");
   if (doc.specimen_warning) header.append(element("p","specimen-warning",richText(doc.specimen_warning)));
-  const pdfURL = pages ? pages.pdfURL(selected,doc) : offline ? (doc.pdf ? "./" + doc.pdf : "") :
+  const publication = isPublication();
+  const pdfURL = pages ? pages.pdfURL(selected,doc,publication) : offline ?
+    ((publication && doc.pdf_publication ? "./" + doc.pdf_publication : doc.pdf ? "./" + doc.pdf : "")) :
     "/api/pdf?" + new URLSearchParams({dataset:selected,report:doc.id});
+  const controls = element("div","controls");
   if (pdfURL) {
-    const pdf = link("Download PDF",pdfURL,"button secondary");
-    pdf.download = doc.id + ".pdf";
-    header.append(element("div","controls",pdf));
+    const pdf = link(publication ? "Download PDF" : "Download draft PDF",pdfURL,"button secondary");
+    pdf.download = doc.id + (publication ? "" : "-draft") + ".pdf";
+    controls.append(pdf);
   }
+  // D-186: switch between the draft (markers, explanations) and the published version
+  const toggle = element("input");
+  toggle.type = "checkbox";
+  toggle.checked = publication;
+  toggle.addEventListener("change",() => { publicationChoice = toggle.checked; render(); });
+  const toggleLabel = element("label","publication-switch",toggle," Published version");
+  controls.append(toggleLabel);
+  header.append(controls);
+  if (!publication && doc.flags) header.append(element("p","flag-legend",flagMark(),
+    "Information that must exist is missing in " + doc.flags + (doc.flags === 1 ? " place" : " places") +
+    ": correct the workbook. Use “Why?” to find the cell."));
   article.append(header);
   if (doc.metrics?.length) article.append(metrics(doc.metrics));
 
@@ -570,7 +606,9 @@ function reportPage(doc) {
   const sections = collection(doc.sections);
   const leadPattern = /^(?:In short|Take[- ]aways)[:.]\s*/i;
   const isLead = p => leadPattern.test(String(p?.text ?? p ?? ""));
-  const lead = intro.find(isLead) || sections.flatMap(s => collection(s.blocks)).find(isLead);
+  // D-179: the overview has no lead; its take-aways stay in section 3 and its intro is shown as it is.
+  const overview = doc.kind === "overview";
+  const lead = overview ? undefined : (intro.find(isLead) || sections.flatMap(s => collection(s.blocks)).find(isLead));
   if (lead) {
     const value = typeof lead === "string" ? {text:lead} : {...lead};
     value.text = String(value.text || "").replace(leadPattern,"");
@@ -590,23 +628,13 @@ function reportPage(doc) {
   if (context.length) {
     const detail = element("div");
     for (const p of context) detail.append(paragraph(p,p?.type === "note"));
-    body.append(disclosure("Scope and method",detail));
+    body.append(overview ? detail : disclosure("Scope and method",detail));
   }
   for (const s of sections) {
     const adjusted = lead && s.blocks?.includes(lead) ? {...s,blocks:s.blocks.filter(b => b !== lead)} : s;
     add(sectionBody(adjusted),s.heading || "Results");
   }
-  for (const s of collection(doc.supplements)) add(sectionBody(s),s.heading || "Workbook detail");
-  if (doc.evidence?.length) {
-    // Older saved reports also include the workbook's review status.
-    const sources = doc.evidence.map(({status,...source}) => {
-      if (status === "Submitted amount excluded from the calculation") source.calculation = status;
-      return source;
-    });
-    add(element("section","evidence",element("h2","","Workbook sources"),
-      element("p","helper","Open a row to see its value, source document, page and quotation."),
-      searchableRows(sources,"evidence")),"Workbook sources");
-  }
+  if (!isPublication()) for (const s of collection(doc.supplements)) add(sectionBody(s),s.heading || "Workbook detail");
   const related = element("nav","related");
   related.setAttribute("aria-label","Related reports");
   for (const ref of collection(doc.links)) {

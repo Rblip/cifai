@@ -36,4 +36,6 @@ def test_team_section2_only_l1(team):
     for d in company_docs(team):
         ts = tables(section(d, "2 "))
         if ts:
-            assert [r[0] for r in rows(ts[0])] in (["L1"], []), d["name"]
+            first = [r[0] for r in rows(ts[0])]
+            # A company without group loans has one spanning row "Not applicable. ..." (spec, section 2)
+            assert first in (["L1"], []) or (len(first) == 1 and first[0].startswith("Not applicable.")), d["name"]

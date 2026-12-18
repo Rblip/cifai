@@ -2,7 +2,7 @@
 
 Input is the same document dictionary that the browser reads. Output is a file or
 an open binary stream. 1. Set up print typography. 2. Lay out report tables and
-missing-input references. 3. Print the report and its workbook evidence.
+missing-input references. 3. Print the report (the workbook sources stay in the workbooks).
 """
 from functools import lru_cache
 from hashlib import sha256
@@ -21,8 +21,11 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
-    CondPageBreak, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+    CondPageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
+from reportlab.graphics.shapes import Line, Polygon
+# D-178: chart_pdf uses style_tokens from chart_html
+from chart_html import style_tokens  # noqa: F401
 
 
 # 1. Embed a Unicode font so names, currencies and citations remain selectable.
@@ -62,23 +65,24 @@ def _styles(font_directory=None):
             pdfmetrics.registerFontFamily(regular_name, normal=regular_name, bold=bold_name,
                                           italic=italic_name, boldItalic=bold_name)
             break
-    base = dict(fontName=regular_name, textColor=INK, fontSize=10.4, leading=14.1,
-                spaceAfter=5, alignment=TA_LEFT, splitLongWords=True)
+    # D-183: the type sizes of the reference documents (body 9/11 pt; tables and notes 8/9.5 pt; title 12 pt)
+    base = dict(fontName=regular_name, textColor=INK, fontSize=9, leading=11,
+                spaceAfter=4, alignment=TA_LEFT, splitLongWords=True)
     styles = {}
     def style(name, **changes):
         styles[name] = ParagraphStyle(name, **{**base, **changes})
     style("body")
-    style("title", fontName=bold_name, fontSize=23, leading=27, spaceAfter=12, textColor=INK)
-    style("heading", fontName=bold_name, fontSize=15, leading=18, textColor=PURPLE,
-          spaceBefore=12, spaceAfter=7)
-    style("caption", fontName=bold_name, fontSize=10.3, leading=13, spaceBefore=6,
-          spaceAfter=4)
-    style("note", fontSize=9.2, leading=12.4, textColor=MUTED)
-    style("cell", fontSize=9.1, leading=11.6, spaceAfter=0)
-    style("column", fontName=bold_name, fontSize=8.9, leading=11.2, spaceAfter=0)
-    style("metric", fontName=bold_name, fontSize=14, leading=17, spaceAfter=2, textColor=PURPLE)
-    style("source", fontSize=9.2, leading=12.4, spaceAfter=4)
-    style("footnote", fontSize=9.2, leading=12.3, spaceAfter=2.2)
+    style("title", fontName=bold_name, fontSize=12, leading=14.5, spaceAfter=8, textColor=INK)
+    style("heading", fontName=bold_name, fontSize=9, leading=11, textColor=PURPLE,
+          spaceBefore=9, spaceAfter=4)
+    style("caption", fontName=bold_name, fontSize=9, leading=11, spaceBefore=4,
+          spaceAfter=3)
+    style("note", fontSize=8, leading=9.5, textColor=MUTED, spaceAfter=3)
+    style("cell", fontSize=8, leading=9.5, spaceAfter=0)
+    style("column", fontName=bold_name, fontSize=8, leading=9.5, spaceAfter=0)
+    style("metric", fontName=bold_name, fontSize=11, leading=13, spaceAfter=1, textColor=PURPLE)
+    style("source", fontSize=8, leading=9.5, spaceAfter=3)
+    style("footnote", fontSize=8, leading=9.5, spaceAfter=1.5)
     return styles
 
 
@@ -101,11 +105,20 @@ def _safe_note(value):
 
 # 2. Preserve group rows, column spans, and the links between displayed amounts
 # and their explanations. Split wide inventories into panels with repeated row IDs.
+
+PAGE_HEADER = "FiLaby, 2025 \u00b7 pilot assessment"   # D-168
+PDF_MARK = "\u2022"   # D-188: IBM Plex Serif has no \u25cf; the draft marker in the PDF is a bold red bullet
+DRAFT_NOTE = "Draft for checking. The published version has no notes on reported figures."
+DRAFT_LEGEND = (DRAFT_NOTE + " " + PDF_MARK + " Information that must exist is missing: correct the workbook; the note "
+                "for each marker names the cell.")
+
+
 class _Report:
-    def __init__(self, styles):
+    def __init__(self, styles, publication=True):
         self.styles = styles
         self.story = []
         self.notes = {}
+        self.publication = publication
 
     def text(self, value, style="body"):
         html = _xml(value)
@@ -120,7 +133,10 @@ class _Report:
                         part = "<i>" + part + "</i>"
                     parts.append(part)
                 html = "".join(parts)
-            if value.get("reason"):
+            if value.get("flag") and not self.publication:
+                # D-186: marker for missing information students must correct
+                html = f'<font color="#b3261e"><b>{PDF_MARK}</b></font> ' + html
+            if value.get("reason") and not self.publication:
                 key = value.get("trace_id") or json.dumps([value["reason"], value.get("causes")], sort_keys=True, default=str)
                 if key not in self.notes:
                     self.notes[key] = (len(self.notes) + 1, value)
@@ -205,8 +221,22 @@ class _Report:
             minimum = sum(selected) * .075
             self.grid(output, [max(w, minimum) for w in selected], len(expanded), groups, merged)
 
+    def chart(self, block):
+        """Draw a chart block as a reportlab Drawing."""
+        # D-178: Use chart_flowable from chart_pdf module
+        try:
+            from chart_pdf import chart_flowable
+            drawing = chart_flowable(block)
+            if drawing:
+                self.story.append(drawing)
+                self.story.append(Spacer(1, 10))
+        except ImportError:
+            # Fallback: print the text
+            self.add(block.get('text'), 'body')
+
     def explain(self):
-        if not self.notes:
+        # D-186: the published version has no notes on reported figures (they cite workbook cells)
+        if not self.notes or self.publication:
             return
         self.story.append(CondPageBreak(100))
         self.add("Notes on reported figures", "heading")
@@ -229,14 +259,21 @@ class _Report:
 
 # 3. Print the headings, figures, scope, detailed sections and cited workbook
 # rows supplied for this particular report. No dataset-specific copy is added.
-def write_report_pdf(report_document, output, *, dataset=None, font_directory=None):
-    """Write a PDF to a path or writable binary stream from one web document."""
+def write_report_pdf(report_document, output, *, dataset=None, font_directory=None, publication=True):
+    """Write a PDF to a path or writable binary stream from one web document.
+
+    publication=False writes the draft for students and the course team: markers on missing information that must be
+    corrected (D-186) and the notes on reported figures with their workbook cells."""
     with FONT_LOCK:
         styles = _styles(font_directory)
-    page = _Report(styles)
+    page = _Report(styles, publication)
+    import chart_pdf
+    chart_pdf.set_fonts(styles["body"].fontName, styles["column"].fontName)   # D-188
     doc = report_document
     title = _text(doc.get("title") or doc.get("name") or "FiLaby report")
     page.add(title, "title")
+    if not publication:
+        page.add(DRAFT_LEGEND if doc.get("flags") else DRAFT_NOTE, "note")
     page.add(doc.get("specimen_warning"), "note")
     metrics = doc.get("metrics") or []
     if metrics:
@@ -254,51 +291,44 @@ def write_report_pdf(report_document, output, *, dataset=None, font_directory=No
     if isinstance(intro, str):
         intro = [intro]
     sections = doc.get("sections", [])
-    lead = next((p for p in list(intro) + [b for s in sections for b in s.get("blocks", [])]
-                 if re.match(r"^(?:In short|Take[- ]aways)[:.]\s*", _text(p), re.I)), None)
+    overview = doc.get("kind") == "overview"
+    # D-175, D-179: "In short" stays one paragraph ("In short: the company ..."); the overview has no lead and no
+    # "Scope and method": its take-aways stay in section 3 and its intro is printed as it is.
+    lead = None if overview else next((p for p in list(intro) + [b for s in sections for b in s.get("blocks", [])]
+                                       if re.match(r"^In short[:.]\s*", _text(p), re.I)), None)
     if lead is not None:
-        page.add("In short", "heading")
-        lead_text = re.sub(r"^(?:In short|Take[- ]aways)[:.]\s*", "", _text(lead), flags=re.I)
-        page.add({**lead, "text": lead_text, "runs": []} if isinstance(lead, dict) else lead_text)
+        page.add(lead)
     context = [p for p in intro if p is not lead]
     if context:
-        page.add("Scope and method", "heading")
+        if not overview:
+            page.add("Scope and method", "heading")
         for p in context:
             page.add(p)
-    for section in list(sections) + list(doc.get("supplements") or []):
+    # D-187: the supplements (tax amounts by position, workbook coverage) are check tables: draft only
+    for section in list(sections) + ([] if publication else list(doc.get("supplements") or [])):
         page.add(section.get("heading"), "heading")
         blocks = section.get("blocks")
         if blocks is None:
             blocks = [*section.get("paragraphs", []), *[{"type":"table", "table":t} for t in section.get("tables", [])],
                       *[{"type":"note", "text":p} for p in section.get("notes", [])]]
+        findings = [b for b in blocks if isinstance(b, dict) and b.get("type") == "finding"]
+        if findings:   # D-179: key findings as cards, the figure large and the text below
+            page.grid([[[page.text(b.get("figure", ""), "metric"), page.text(b.get("text", ""), "cell")]
+                        for b in findings]], [1] * len(findings))
         for block in blocks:
             if block is lead:
                 continue
             kind = block.get("type") if isinstance(block, dict) else "paragraph"
+            if kind == "finding":
+                continue
             if kind == "table":
                 page.table(block["table"])
+            elif kind == "chart":
+                page.chart(block)
             else:
                 page.add(block, "note" if kind == "note" else "body")
     page.explain()
-    if doc.get("evidence"):
-        page.story.append(PageBreak())
-        page.add("Workbook sources", "heading")
-        page.add(doc.get("workbook"), "note")
-        for row in doc["evidence"]:
-            field = " · ".join(str(row[k]) for k in ("sheet", "row", "field", "item", "year")
-                               if row.get(k) is not None and row[k] != "")
-            page.add(field, "caption")
-            source = [str(row[k]) for k in ("issuer", "document") if row.get(k)]
-            if row.get("page") not in (None, ""):
-                source.append("p. " + str(row["page"]))
-            value = " ".join(str(row[k]) for k in ("value", "unit") if row.get(k) not in (None, ""))
-            excluded = "Submitted amount excluded from the calculation"
-            calculation = row.get("calculation")
-            if not calculation and row.get("status") == excluded:
-                calculation = excluded  # Older exports stored this explanation in status.
-            details = [x for x in (value, " · ".join(source), row.get("quote"),
-                                   _safe_note(row.get("note")), calculation) if x]
-            page.add(" — ".join(map(str, details)), "source")
+    # D-183: the workbook sources stay in the workbooks; the PDF does not list them.
     destination = str(output) if isinstance(output, (str, os.PathLike)) else output
     pdf = SimpleDocTemplate(destination, pagesize=A4, leftMargin=42, rightMargin=42,
                             topMargin=46, bottomMargin=43, title=title, author="FiLaby",
@@ -307,7 +337,7 @@ def write_report_pdf(report_document, output, *, dataset=None, font_directory=No
         canvas.saveState()
         canvas.setFillColor(PURPLE)
         canvas.setFont(styles["heading"].fontName, 10)
-        canvas.drawString(48, A4[1] - 29, "FiLaby")
+        canvas.drawString(48, A4[1] - 29, PAGE_HEADER)
         canvas.setStrokeColor(RULE)
         canvas.line(48, 34, A4[0] - 48, 34)
         canvas.setFont(styles["body"].fontName, 8.5)

@@ -16,7 +16,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from openpyxl import load_workbook
 
 
-TAX_PERCENT_LABEL = "% of reported domestic current income tax"
+TAX_PERCENT_LABEL = "% of the corporate income tax of the companies concerned"
 
 
 # 1. Read only the template's committee input cells, not the teams' personal details.
@@ -209,6 +209,11 @@ def add_ranges(values):
     return (sum(v[0] for v in bounds), sum(v[1] for v in bounds))
 
 
+def _complete_sum(values):
+    items = list(values)
+    return None if not items or any(v is None for v in items) else sum(items)
+
+
 def total(values):
     items = list(values)
     observed = [v for v in items if number(v) is not None]
@@ -242,6 +247,12 @@ def _term(position, key):
     return "stated"
 
 
+def country_not_disclosed(position):
+    """Positions column I can explicitly explain a blank country in column C."""
+    note = text(position.get("note")).casefold()
+    return bool(re.search(r"countr(?:y|ies) (?:(?:is|are) )?not (?:given|stated|disclosed|reported)\b", note))
+
+
 def _disclosures(company, position):
     """The unit counted is a company, group counterparty and direction."""
     p = position
@@ -254,11 +265,13 @@ def _disclosures(company, position):
         interest = "stated"
     elif number(p.get("interest")) is not None:
         interest = "estimated"
+    elif basis == "not found":
+        interest = "not found"
     else:
         interest = "missing"
     early = [_term(p, k) for k in ("ending_early", "sale")]
     out = {"name": "stated" if p.get("named") else "not found",
-           "country": "stated" if code(p.get("country")) else "missing",
+           "country": "stated" if code(p.get("country")) else "not found" if country_not_disclosed(p) else "missing",
            "amount": "stated" if all(number(x) is not None for x in annual_amounts)
                      else "partly" if any(number(x) is not None for x in annual_amounts) else "missing",
            "interest": interest, "rate": _term(p, "rate"), "maturity": _term(p, "maturity"),
@@ -370,6 +383,9 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
     coverage = {d: {} for d in effects}
     amounts = {key: [] for key in ("above", "below", "equal", "unknown")}
     movements, tax_paid, ratios, hedge_notes, share_excluded = [], [], {}, [], []
+    # D-163: Track domestic loans for the note
+    domestic_loans = {"firms": set(), "owed": [], "tax_saving": []}
+    unstated_loans = {"firms": set(), "home": []}
     for c in companies:
         factor = fx(c, 2025)
         prior_factor = fx(c, 2024)
@@ -378,6 +394,7 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
         ids, pairs = set(), set()
         company_effects = {direction: {side: [] for side in ("home", "abroad", "interest")} for direction in effects}
         company_bands = {band: [] for band in amounts}
+        unstated_home = []
         # An empty register does not establish that the firm had no group loans
         # or deposits. Keep both scopes unknown without inventing a position.
         if not c["positions"]:
@@ -394,11 +411,15 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
                 raise ValueError(f"{c['name']}: duplicate position ID or counterparty and direction at {p['id']}")
             ids.add(p["id"])
             pairs.add(pair)
+            end = number(p["balance"].get(2025))
+            if end == 0:
+                # Section 4 counts positions outstanding at year end. Retain
+                # the original company history for D4 and the change in debt.
+                continue
             fields = _disclosures(c, p)
             for field, disclosure in fields.items():
                 coverage[direction].setdefault(field, Counter())[disclosure] += 1
             all_positions.append((c, p, fields))
-            end = number(p["balance"].get(2025))
             if direction == "loan":
                 # D-152: Only include tested loans (C1 positions) in break-even stake test shares
                 if p.get("is_c1"):
@@ -408,12 +429,31 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
                     company_bands[band].append(None if end is None else end * factor)
                 # Non-C1 loans are not tested and don't contribute to the shares
             scope_gaps = cross_border_scope_gaps(p, home)
+            # D-157: a loan booked at home with no stated lender country has
+            # its own block. It cannot change the confirmed foreign total.
+            if direction == "loan" and scope_gaps == ["country"]:
+                unstated_loans["firms"].add(c["name"])
+                unstated_home.append(scaled(p.get("home_tax_reduction"), -factor))
+                zero_contributions["loan"]["interest"].append(
+                    dict(company=c["name"], position=p["id"], fields=scope_gaps))
+                exclusions["counterparty country missing"] += 1
+                continue
             if scope_gaps:
                 record = dict(company=c["name"], position=p["id"], fields=scope_gaps)
                 for side in zero_contributions[direction]:
                     zero_contributions[direction][side].append(record)
                     company_effects[direction][side].append(None)
             if cp == home:
+                # D-163, D-182: the note on domestic group loans counts loans only (not deposits): the amount owed
+                # at the end of 2025 and the tax saving on their interest, both in the country's currency.
+                if direction == "loan":
+                    domestic_loans["firms"].add(c["name"])
+                    domestic_loans["owed"].append(None if end is None else end * factor)
+                    home_tax = p.get("home_tax_reduction")
+                    if home_tax is None:
+                        interest, adjusted, adjustment_note = _tax_interest(c, p)
+                        home_tax = None if interest is None else _interest_tax(c.get("tax_rate"), interest)
+                    domestic_loans["tax_saving"].append(scaled(home_tax, factor))
                 exclusions["domestic counterparty"] += 1
                 continue
             booking = _booking(p, home)
@@ -424,9 +464,9 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
                 exclusions["counterparty country missing" if not cp else "booking country unclear"] += 1
                 continue
             e = company_effects[direction]
-            # D-152: Only C1 loan positions are counted for tax effects
-            is_tested = direction == "loan" and p.get("is_c1") or direction == "deposit"
-            if is_tested:
+            # The tax base covers all companies with positions abroad, even
+            # when a second loan is outside the lender test.
+            if end is not None and end != 0:
                 effects[direction]["countries"].add(cp)
                 effects[direction]["firms"].add(c["name"])
             interest, adjusted, adjustment_note = _tax_interest(c, p)
@@ -436,30 +476,27 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
             if interest is None:
                 zero_contributions[direction]["interest"].append(dict(company=c["name"], position=p["id"], fields=["interest"]))
             if direction == "loan":
-                # D-152: Only C1 positions contribute to tax effects
+                # Sections 4 and 8.2: home relief covers every qualifying loan.
+                # Only C1 contributes to the separately defined foreign tax.
+                home_rate, foreign_rate = c.get("tax_rate"), p.get("lender_tax")
+                home_tax = _interest_tax(home_rate, interest)
+                if not adjusted and "home_tax_reduction" in p:
+                    recorded = p["home_tax_reduction"]
+                    if recorded is not None or home_tax != (0, 0):
+                        home_tax = recorded
+                e["home"].append(scaled(home_tax, -factor))
+                home_field, foreign_field = "deduction", "funding"
                 if p.get("is_c1"):
-                    home_rate, foreign_rate = c.get("tax_rate"), p.get("lender_tax")
-                    home_tax = _interest_tax(home_rate, interest)
-                    if not adjusted and "home_tax_reduction" in p:
-                        recorded = p["home_tax_reduction"]
-                        if recorded is not None or home_tax != (0, 0):
-                            home_tax = recorded
                     foreign_tax = _interest_tax(foreign_rate, interest)
-                    e["home"].append(scaled(home_tax, -factor))
                     e["abroad"].append(scaled(foreign_tax, factor))
-                    home_field, foreign_field = "deduction", "funding"
-                else:
-                    # Non-C1 loans: add None entries to maintain structure
-                    e["home"].append(None)
-                    e["abroad"].append(None)
-                    home_rate, foreign_rate = None, None
-                    home_field, foreign_field = "deduction", "funding"
             else:
                 home_rate, foreign_rate = c["shared"].get("tau_B"), p.get("country_rate")
                 e["home"].append(scaled(_interest_tax(home_rate, interest), factor))
                 e["abroad"].append(scaled(_interest_tax(foreign_rate, interest), -factor))
                 home_field, foreign_field = "tau_B", "country_rate"
             for side, rate, field in (("home", home_rate, home_field), ("abroad", foreign_rate, foreign_field)):
+                if side == "abroad" and direction == "loan" and not p.get("is_c1"):
+                    continue
                 if e[side][-1] is None:
                     fields = (["interest"] if interest is None else []) + ([field] if interval(rate) is None else [])
                     zero_contributions[direction][side].append(dict(company=c["name"], position=p["id"], fields=fields or [field]))
@@ -467,7 +504,14 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
         # Calculate a complete company contribution first, separately for interest,
         # home tax and foreign tax. A domestic-only company has no eligible
         # contribution and cannot turn another company's unknown value into zero.
+        if unstated_home:
+            value = None if None in unstated_home else add_ranges(unstated_home)
+            unstated_loans["home"].append(value)
         for direction, sides in company_effects.items():
+            # Keep paired country totals aligned when C1 is domestic but a
+            # different loan is foreign. No foreign C1 tax is then established.
+            if direction == "loan" and sides["home"] and not sides["abroad"]:
+                sides["abroad"].append(None)
             for side, positions in sides.items():
                 if not positions:
                     continue
@@ -522,11 +566,19 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
     loan_balance = total(amounts.values())
     shares = {key: ratio(v, loan_balance) for key, v in amounts.items()}
     # D-152: Calculate tested share (C1 loans / all loans)
-    all_loan_balance = total(number(p["balance"].get(2025)) * fx(c, 2025) for c, p, _ in all_positions if p["direction"] == "loan")
-    tested_share = ratio(loan_balance, all_loan_balance) if all_loan_balance > 0 else None
+    all_loan_balance = _complete_sum(
+        number(p["balance"].get(2025)) * fx(c, 2025) if number(p["balance"].get(2025)) is not None else None
+        for c, p, _ in all_positions if p["direction"] == "loan")
+    tested_share = ratio(loan_balance, all_loan_balance)
     for e in effects.values():
         e["interest"] = total(e["interest"])
         e["countries"], e["firms"] = sorted(e["countries"]), sorted(e["firms"])
+    unstated_loans["firms"] = sorted(unstated_loans["firms"])
+    unstated_loans["home"] = add_ranges(unstated_loans["home"])
+    # D-170: each block counts its own borrowers or depositors once, in
+    # country currency. One missing tax amount makes that base incomplete.
+    for block in [*effects.values(), unstated_loans]:
+        block["tax_base"] = _complete_sum(t for c, t in zip(companies, tax_paid) if c["name"] in block["firms"])
     for e in [*effects.values(), *comparable.values()]:
         # Each pair belongs to one company. Never construct a net from the
         # home tax of one company and the foreign tax of a different company.
@@ -544,10 +596,17 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
            "tax_excluded": [c["name"] for c,t in zip(companies, tax_paid) if t is None],
            "effects": effects, "comparable_effects": comparable, "zero_contributions": zero_contributions,
            "sizes": sizes, "size_zero_contributions": size_zeros, "shares": shares, "share_excluded": share_excluded,
-           "tested_share": tested_share,
+           "tested_share": tested_share, "amounts": amounts, "all_loan_balance": all_loan_balance,
            "ratios": ratios, "movements": movements, "loan_increase": loan_change,
            "loan_increase_to_ebitda": ratio(loan_change, borrower_ebitda),
-           "coverage": coverage, "all_positions": all_positions, "exclusions": exclusions, "interest_notes": hedge_notes}
+           "coverage": coverage, "all_positions": all_positions, "exclusions": exclusions, "interest_notes": hedge_notes,
+           "domestic_loans": domestic_loans, "unstated_loans": unstated_loans,
+           # Deposits with group counterparties abroad, year-end 2025, in the country's currency
+           # (not known if any balance is missing: no partial total shown as complete)
+           "deposit_abroad_balance": _complete_sum(number(p["balance"].get(2025)) * fx(c, 2025)
+                                                   if number(p["balance"].get(2025)) is not None else None
+                                                   for c, p, _ in all_positions
+                                                   if p["direction"] == "deposit" and code(p.get("country")) != home)}
     out["document"] = country_document(out, committees)
     return out
 
@@ -557,7 +616,7 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
 # tax table the displayed net adds the two displayed components, as in Spain.
 def fmt(value, digits=1):
     if number(value) is None:
-        return "Unavailable"
+        return "not known"
     rounded = Decimal(str(value)).quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP)
     if rounded == 0:
         rounded = abs(rounded)
@@ -567,7 +626,7 @@ def fmt(value, digits=1):
 def span(value, factor=1, digits=1, suffix="", signed=False):
     bounds = scaled(value, factor)
     if bounds is None:
-        return "Unavailable"
+        return "not known"
     rendered = []
     for endpoint in bounds:
         result = fmt(endpoint, digits)
@@ -600,7 +659,7 @@ def disclosure_text(counts):
     notes = []
     for key in ("partly", "estimated", "missing"):
         if counts[key]:
-            notes.append(f"{counts[key]} {'unrecorded' if key == 'missing' else key}")
+            notes.append(f"{counts[key]} {'not entered' if key == 'missing' else key}")
     return result + (" (" + ", ".join(notes) + ")" if notes else "")
 
 
@@ -615,7 +674,7 @@ def _net_for_print(effects):
 
 
 def tax_percent(value, base):
-    return span(value, 100 / base, suffix="%", signed=True) if number(base) is not None and base > 0 else "Unavailable"
+    return span(value, 100 / base, suffix="%", signed=True) if number(base) is not None and base > 0 else "n.a."
 
 
 def _publication_id(company, position):
@@ -625,20 +684,68 @@ def _publication_id(company, position):
     return prefix + str(next(i for i, p in enumerate(same, 1) if p["id"] == position["id"]))
 
 
+def access_firm_match(name, candidates):
+    """Some logs append a parent in parentheses to the assessed company's name."""
+    match = firm_match(name, candidates)
+    if match is not None:
+        return match
+    aliases = [key for key in candidates if "(" in key and
+               firm_match(name, {re.sub(r"\s*\([^()]*\)\s*$", "", key)})]
+    return aliases[0] if len(aliases) == 1 else None
+
+
+def _access_route(value):
+    """Use only the access categories. A URL may contain a private path or query."""
+    category = text(value).casefold().split(":", 1)[0].strip()
+    if category in ("website", "company website", "register", "registry", "registration"):
+        return category
+    if category in ("http", "https") or category.startswith("www."):
+        return "website"
+    return "not known" if category else "route not entered"
+
+
+def _publication_fields(company, attempts):
+    # Column G is a private working note. Reconstruct the two report fields
+    # only from labelled entries that match known issuers and access categories.
+    # Never copy unmatched prose, personal contacts or arbitrary URLs.
+    issuers = [company.get("parent"), company["name"]]
+    issuers.extend(s.get("issuer") for s in company.get("sources", []) if s.get("type") == "GRP")
+    notes = [a["publisher_venue"] for a in attempts if a.get("publisher_venue")]
+    if not notes:
+        return "Unrecorded"
+    publishers, places = set(), set()
+    for note in notes:
+        for field in re.split(r"[;|\n]", note):
+            parts = re.split(r"[:=]", field, maxsplit=1)
+            if len(parts) != 2 or not parts[1].strip():
+                continue
+            key, value = parts
+            if key.strip().casefold() == "publisher":
+                publishers.update(s for s in issuers if s and words(s) == words(value))
+            elif key.strip().casefold() in ("where", "venue", "location"):
+                places.add(_access_route(value))
+    return ("publisher: " + (", ".join(sorted(publishers)) or "not known") +
+            "; where: " + (", ".join(sorted(places)) or "not known"))
+
+
 def _access_rows(country, committees):
     rows = []
     for company in country["companies"]:
         firm = company["name"]
         committee_names = set(r["firm"] for r in committees["access"] if r["firm"])
-        match = firm_match(firm, committee_names)
+        match = access_firm_match(firm, committee_names)
         attempts = [r for r in committees["access"] if r["firm"] == match]
-        summary = Counter((r["route"] or "Route unrecorded", r["result"] or "Result unrecorded") for r in attempts)
+        summary = Counter()
+        for attempt in attempts:
+            result = text(attempt["result"]).casefold()
+            if result not in ("worked", "blocked", "not found", "not yet due", "not available", "not published"):
+                result = "not known" if result else "result not entered"
+            summary[_access_route(attempt["route"]), result] += 1
         results = ", ".join(f"{route}: {result} ({count})" for (route, result), count in sorted(summary.items()))
         rule = committees["publication"].get(code(company.get("parent_country"))) or "Unrecorded"
         # Column G records the publisher and where the report was actually found.
         # Keep it separate from the legal requirement and from unsuccessful attempts.
-        notes = list(dict.fromkeys(r["publisher_venue"] for r in attempts if r.get("publisher_venue")))
-        rows.append([company.get("parent") or "Unrecorded", firm, rule, "; ".join(notes) or "Unrecorded",
+        rows.append([company.get("parent") or "not entered", firm, rule, _publication_fields(company, attempts),
                      results or "No attempt recorded"])
     return rows
 
@@ -647,7 +754,7 @@ def lender_funding(company, position):
     """Describe C1's inferred funding mix only when its own accounts are in use."""
     basis = text(position.get("lender_tax_basis"))
     if not position.get("has_funding_inputs") and basis != "C1 own accounts":
-        return basis or "Funding unrecorded"
+        return basis or "funding not entered"
     own = number(company["parameters"].get("theta"))
     if own is None or not 0 <= own <= 1:
         return "Funding mix unavailable in the lender's accounts"
@@ -667,7 +774,7 @@ def _size_sentence(d, direction, year, firms):
     ebitda_count = sum(number(c["annual"].get(year, {}).get("EBITDA")) is not None for c in firms)
     value = d["ratios"][direction, year]
     label = "group-loan-to-EBITDA ratio" if direction=="loan" else "deposit-to-EBITDA ratio"
-    sentence = f"The {year} {label} was {span(value)}." if value is not None else f"The {year} {label} is unavailable."
+    sentence = f"The {year} {label} was {span(value)}." if value is not None else f"The {year} {label} is not known."
     n = len(firms)
     if balance_count < n or ebitda_count < n:
         noun = "company" if n==1 else "companies"
@@ -680,16 +787,59 @@ def country_document(d, committees):
     name, home, currency = d["name"], d["country"], d["currency"]
     firms = [c["name"] for c in d["companies"]]
     tax_rows, notes = [], []
+    # D-163: Track domestic loan information for the note
+    domestic_loan_count = len(d.get("domestic_loans", {}).get("firms", set()))
+    
     for direction, labels in (("loan", ("Loans from counterparties abroad", "Tax reduced at home", "Tax collected abroad")),
                               ("deposit", ("Deposits with counterparties abroad", "Tax collected at home", "Tax reduced abroad"))):
         e = d["effects"][direction]
         title, at_home, abroad = labels
-        notes.append(f"{title}: {len(e['firms'])} {'company' if len(e['firms']) == 1 else 'companies'}; counterparty countries: {', '.join(e['countries']) or 'none'}. "
-                     f"Interest for 2025: {span(e['interest'], .001)} million {currency}.")
+        # D-171: Check if all tax effects for this direction are not known
+        all_effects_unknown = (e["home"] is None or all(v is None for v in (e["home"] if isinstance(e["home"], (list, tuple)) else [e["home"]]))) and \
+                             (e["abroad"] is None or all(v is None for v in (e["abroad"] if isinstance(e["abroad"], (list, tuple)) else [e["abroad"]]))) and \
+                             (_net_for_print(e) is None)
+        if all_effects_unknown and direction == "deposit":
+            # For deposits with all unknown effects, use simplified note
+            # Use the deposit balance from all_positions
+            # The balances in all_positions are already in the country currency (FX applied in build_country)
+            # Deposits abroad only (not with group companies at home), in the country's currency
+            total_balance = d.get("deposit_abroad_balance")
+            if total_balance and total_balance != 0:
+                balance_million = span(total_balance, .001)
+            else:
+                balance_million = "not known"
+            company_count = len(e['firms'])
+            company_text = "one company" if company_count == 1 else f"{company_count} companies"
+            amount_text = f"{currency} {balance_million} million" if balance_million != "not known" else "amount not known"
+            note_text = f"the deposit abroad: {company_text}, {amount_text}; the interest is not reported."
+            notes.append(note_text)
+        elif e["firms"]:
+            # One line per block with positions; country names, the amount in the country's currency (D-160 gap words)
+            article = {"Netherlands": "the Netherlands", "United States": "the United States"}
+            countries_text = ", ".join(article.get(COUNTRIES.get(x, x), COUNTRIES.get(x, x)) for x in e["countries"]) or "not stated"
+            interest = span(e["interest"], .001)
+            interest_text = f"{currency} {interest} million" if interest != "not known" else "not known"
+            notes.append(f"{title}: {len(e['firms'])} {'company' if len(e['firms']) == 1 else 'companies'}; "
+                         f"counterparty countries: {countries_text}. Interest for 2025: {interest_text}.")
         comparable = d["comparable_effects"][direction]
         for label, printed, numerator in ((at_home, e["home"], comparable["home"]), (abroad, e["abroad"], comparable["abroad"]),
                                           ("Net across all countries", _net_for_print(e), _net_for_print(comparable))):
             tax_rows.append([title.split(" ")[0] + " · " + label, span(printed, .001, signed=True), tax_percent(numerator, d["tax_paid"])])
+    
+    # D-163, D-171: Add note for domestic loans
+    if domestic_loan_count > 0:
+        owed = d["domestic_loans"]["owed"]
+        owed_text = span(sum(owed), .001) if owed and all(x is not None for x in owed) else "not known"
+        savings = d["domestic_loans"]["tax_saving"]
+        saving = ((sum(x[0] for x in savings), sum(x[1] for x in savings))
+                  if savings and all(x is not None for x in savings) else None)
+        saving_text = f" {currency} {span(saving, .001)} million" if saving is not None else ": not known"
+        owed_text = f"{currency} {owed_text} million" if owed_text != "not known" else "amount owed not known"
+        companies_text = "1 company" if domestic_loan_count == 1 else f"{domestic_loan_count} companies"
+        notes.append(f"Loans from group counterparties in {name}: {companies_text}, {owed_text}"
+                     f"{' owed' if not owed_text.startswith('amount') else ''}; the interest is taxed in {name} "
+                     f"(tax saving{saving_text}; within a tax group, no tax is saved).")
+
     matched_count = len(firms) - len(d["tax_excluded"])
     if d["tax_paid"] is None:
         notes.append("Domestic current income tax is unavailable for all assessed companies, so the percentage cannot be calculated.")
@@ -711,17 +861,44 @@ def country_document(d, committees):
     if missing_effect:
         notes.append("The country total adds companies with a complete figure for the relevant tax effect. If every potentially eligible company lacks it, the amount is unavailable.")
     notes.extend(d["interest_notes"])
+    # D-171: Add note for country-not-stated block
+    unknown_loans = [(c,p) for c,p,_ in d["all_positions"] if p["direction"] == "loan" and not code(p.get("country"))
+                     and _booking(p, home) == home]
+    if unknown_loans:
+        # The note should end with "so the tax on the interest at the lender is not known"
+        notes.append("Loans from group counterparties, country not stated, so the tax on the interest at the lender is not known.")
     shares = d["shares"]
     tested_share = d.get("tested_share")
     if shares["above"] is not None:
         # D-152: Report tested share and shares over tested loans only
         if tested_share is not None:
-            sentence = (f"The break-even stake test covers each company's largest group loan, together {span(tested_share, 100, 1, '%')} of the group loans by amount owed. "
-                        f"We estimate that for {span(shares['above'], 100, 1, '%')} of the loans tested the group held more than the break-even stake, "
-                        f"for {span(shares['below'], 100, 1, '%')} less, and for {span(shares['unknown'], 100, 1, '%')} the result was undetermined.")
+            # D-174: Only report for loans where tax the lender pays is published
+            # Calculate shares relative to known results only
+            amounts = d.get("amounts", {})
+            known_balance = (amounts.get("above", 0) or 0) + (amounts.get("below", 0) or 0) + (amounts.get("equal", 0) or 0)
+            if known_balance > 0:
+                known_shares = {k: ratio(v, known_balance) for k, v in amounts.items() if k != "unknown"}
+            else:
+                known_shares = {}
+            
+            # D-158/D-174: wording update - only report known results
+            if known_balance > 0:
+                # D-174: Use the ratio of known results to all loans
+                all_loan_balance = d.get("all_loan_balance")
+                known_share = ratio(known_balance, all_loan_balance) if all_loan_balance and all_loan_balance > 0 else None
+                sentence = (f"The break-even stake test covers each company's largest group loan from abroad (or its largest group loan where none is from abroad) where the tax the lender pays on the interest is published, together {span(known_share, 100, 1, '%')} of the group loans by amount owed. "
+                            f"We estimate that for {span(known_shares.get('above', 0), 100, 0, '%')} of these loans, the group held more than the break-even stake, so they lowered the group's tax; "
+                            f"for {span(known_shares.get('below', 0), 100, 0, '%')} it held less, so they raised it.")
+                # Save sentence for take-aways
+                d["takeaway_sentence"] = sentence
+            else:
+                # No known results
+                sentence = "The break-even stake test covers each company's largest group loan from abroad (or its largest group loan where none is from abroad) where the tax the lender pays on the interest is published, but no results are known."
+                d["takeaway_sentence"] = sentence
         else:
+            # D-174: No tested share, but still use the new wording
             sentence = (f"By amount owed on all group loans at year-end, the group held more than the break-even stake for {span(shares['above'], 100, 0, '%')}, "
-                        f"less for {span(shares['below'], 100, 0, '%')}, and the result was undetermined for {span(shares['unknown'], 100, 0, '%')}.")
+                        f"less for {span(shares['below'], 100, 0, '%')}, and the result was undetermined for {span(shares.get('equal', 0), 100, 0, '%')}. ")
         if shares.get("equal"):
             sentence += f" The stakes were equal for {span(shares['equal'], 100, 0, '%')}."
         notes.append(sentence)
@@ -731,7 +908,7 @@ def country_document(d, committees):
             if p["direction"] == "loan":
                 basis = lender_funding(c, p)
                 notes.append(f"{label}: lender tax per 100 of interest, {span(p.get('lender_tax'), 100)}. "
-                             f"Interest: {p.get('interest_basis') or 'unrecorded'}." + (f" Funding: {basis}." if basis else ""))
+                             f"Interest: {p.get('interest_basis') or 'not entered'}." + (f" Funding: {basis}." if basis else ""))
             else:
                 notes.append(f"{label}: the counterparty is assumed to deduct deposit interest at the statutory rate of {span(p.get('country_rate'), 100, 1, '%')}.")
     sec_tax = section("1  Corporate income tax", notes,
@@ -745,14 +922,22 @@ def country_document(d, committees):
             n = len(borrowers)
             complete = sum(change is not None for _,change in d["movements"])
             if complete:
-                text_change = f"Group loans changed by {span(d['loan_increase'], .001)} million {currency}"
-                if d["loan_increase_to_ebitda"] is not None:
-                    text_change += f", or {span(d['loan_increase_to_ebitda'])} times the reported 2025 EBITDA"
-                size_notes.append(text_change + f". The change uses balances for both years from {complete} of {n} borrowing companies.")
+                text_change = f"Group loans changed by {currency} {span(d['loan_increase'], .001, signed=True)} million in 2025"
+                r = d["loan_increase_to_ebitda"]
+                if r is not None:
+                    text_change += (", less than 0.1 times" if abs(r) < 0.05 else f", {span(abs(r))} times") + " the borrowers’ 2025 EBITDA"
+                size_notes.append(text_change + f"; the change counts the {complete} of {n} borrowing companies with amounts for both years.")
             else:
-                size_notes.append("The change in group loans is unavailable because no borrowing company supplied balances for both years.")
+                size_notes.append("The change in group loans is not known: no borrowing company has amounts for both years.")
         else:
-            size_notes.append(f"Group loans owed by the borrowing companies equalled {span(ratios['loan', 2025])} times their combined EBITDA in 2025 and {span(ratios['loan', 2024])} times in 2024. The year-end balance changed by {span(d['loan_increase'], .001)} million {currency}, or {span(d['loan_increase_to_ebitda'])} times the borrowers’ 2025 EBITDA.")
+            # D-187: amounts as "[currency] x million"; a ratio rounding to 0.0 reads "less than 0.1 times"
+            r = d['loan_increase_to_ebitda']
+            r_text = ("less than 0.1 times" if number(r) is not None and abs(r) < 0.05 else f"{span(abs(r) if number(r) is not None else r)} times")
+            changes = [(c, ch) for c, ch in d["movements"] if number(ch) is not None and ch != 0]
+            by_company = "; ".join(f"{c['name']} {currency} {span(ch, .001, signed=True)} million" for c, ch in changes)
+            size_notes.append(f"Group loans owed by the borrowing companies equalled {span(ratios['loan', 2025])} times their combined EBITDA in 2025 and {span(ratios['loan', 2024])} times in 2024. "
+                              f"Group loans changed by {currency} {span(d['loan_increase'], .001, signed=True)} million in 2025, {r_text} the borrowers’ 2025 EBITDA"
+                              + (f": {by_company}." if by_company else "."))
         for c, change in d["movements"]:
             if number(change) is None or change == 0:
                 continue
@@ -760,12 +945,13 @@ def country_document(d, committees):
             info = text(rec.get("note")) if isinstance(rec, dict) else ""
             quote = text(rec.get("quote")) if isinstance(rec, dict) else ""
             reported_purpose = text(rec.get("value")) if isinstance(rec, dict) else text(rec)
-            sentence = f"{c['name']}: change in loans of {span(change, .001, signed=True)} million {currency}."
+            sentence = ""
             if reported_purpose and reported_purpose not in ("none stated", "NOT_FOUND"):
-                sentence += f" Stated purpose: {reported_purpose}." + (f" The company reports “{quote}”." if quote else "")
+                sentence = f"{c['name']}: stated purpose: {reported_purpose}." + (f" The company reports “{quote}”." if quote else "")
             elif info:
-                sentence += " " + info[:1].upper() + info[1:].rstrip(".") + "."
-            size_notes.append(sentence)
+                sentence = f"{c['name']}: " + info[:1].lower() + info[1:].rstrip(".") + "."
+            if sentence:
+                size_notes.append(sentence)
     else:
         size_notes.append("None of the companies assessed reported group loans.")
     depositors = [c for c in d["companies"] if any(p["direction"] == "deposit" for p in c["positions"])]
@@ -866,8 +1052,12 @@ def build_overview(countries, committees):
         counts.append([label] + row)
     transparency = table("What the published reports disclose",
                          ["Input"] + [f"{d['name']} · {k}s" for d,k in columns], counts)
+    # Add takeaway sentence if available
+    paragraphs = ["Several loans to the same group counterparty count once per borrowing company. Joint interest counts as partly stated for each linked position."]
+    if "takeaway_sentence" in d:
+        paragraphs.append(d["takeaway_sentence"])
     sec1 = section("1  Transparency of intra-group loans and deposits",
-                   ["Several loans to the same group counterparty count once per borrowing company. Joint interest counts as partly stated for each linked position."],
+                   paragraphs,
                    [transparency])
 
     country_names = [d["name"] for d in countries]

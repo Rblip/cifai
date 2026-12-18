@@ -41,7 +41,7 @@ def prepare_reports(paths, committee_paths, coverage, *, omit_invalid_companies=
                 coverage["omitted"].append(dict(name=path.name, reason=str(exc)))
             else:
                 errors.append(f"{path.name}: {exc}")
-    if not companies:
+    if not companies and not errors:
         errors.append("No usable company workbook was found in the selected folders.")
     companies.sort(key=lambda c:(c["country"].casefold(), c["name"].casefold()))
     coverage["included"] = [c["name"] for c in companies]

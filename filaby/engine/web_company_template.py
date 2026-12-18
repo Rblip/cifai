@@ -7,9 +7,17 @@ Output is structured text and tables. Missing results retain the relevant source
 from copy import deepcopy
 
 from company import bounds, divide, scenarios, total
+from country import code
 from web_reference_layout import apply_layout, report_layout
-from company_document import COUNTRY_NAMES, fmt, pct, rank_positions, refs
+from company_document import (COUNTRY_NAMES, fmt, lender_basis_text, owner_basis_text, pct, rank_positions, refs,
+                              set_sources)
 
+OPENING_SENTENCE = "FiLaby is a CIFAI project at Humboldt-Universität zu Berlin in which teams of students assess, from published reports, the loans and deposits between listed companies and the other companies of their multinational groups."
+# D-168: the pilot label, one sentence after the project description
+PILOT_SENTENCE = ("The 2025 assessment is a pilot: the method is applied for the first time and may be revised after "
+                  "the comments of the companies assessed.")
+OPENING_SENTENCE = OPENING_SENTENCE + " " + PILOT_SENTENCE
+NOT_JUDGE_SENTENCE = "The assessment does not judge whether interest rates within the group are fair; it assesses the transparency of the intra-group loans and deposits."
 
 # 1. Keep input evidence at the workbook's own grain: company, position and year.
 # The older workbooks share the position row numbering but omit Terms, Tax paid and
@@ -37,7 +45,15 @@ def _unique(items):
     return result
 
 
-def _gap(reason, causes, text="Unavailable"):
+def _complete(values):
+    """D-189: a total with a missing part is not known (no partial total shown as complete)."""
+    items = list(values)
+    if not items or any(bounds(v) is None for v in items):
+        return None
+    return total(items)
+
+
+def _gap(reason, causes, text="not known"):
     return dict(text=text, reason=reason, causes=_unique(causes))
 
 
@@ -130,7 +146,13 @@ class _Evidence:
     def source(self, fields):
         return refs([self.record(*f) for f in fields])
 
-    def unavailable(self, reason, causes, text="Unavailable"):
+    def unavailable(self, reason, causes, text=None):
+        # D-160: Use "not known" if the reason indicates a value depends on missing data
+        if text is None:
+            if "depends on" in reason.lower():
+                text = "not known"
+            else:
+                text = "not found"
         details = []
         for r in causes:
             where = r["sheet"] + ("!" + r["cell"] if r.get("cell") else " / " + r["field"])
@@ -145,6 +167,7 @@ class _Evidence:
 
 def company_web_document(c, document):
     """Fill the standard company publication with the amounts in this calculator run."""
+    set_sources(c)
     e = _Evidence(c)
     layout = report_layout("company")
     year, name, cur = c["year"], c["name"], c["currency"]
@@ -155,13 +178,16 @@ def company_web_document(c, document):
     if shares is not None and shares <= 0:
         shares = None
     main, smaller, labels = rank_positions(c["positions"])
+    # D-160: Only use positions that have labels (i.e., exist at end of 2025)
+    positions_with_labels = [p for p in c["positions"] if p["id"] in labels]
     ordered = lambda positions: sorted(positions, key=lambda p: (p["direction"] != "loan", labels[p["id"]]))
-    loans = ordered([p for p in c["positions"] if p["direction"] == "loan"])
-    deposits = ordered([p for p in c["positions"] if p["direction"] == "deposit"])
-    money = lambda x: f"{cur} {fmt(x, 3, .001, True)} million"
+    loans = ordered([p for p in positions_with_labels if p["direction"] == "loan"])
+    deposits = ordered([p for p in positions_with_labels if p["direction"] == "deposit"])
+    money = lambda x: "not known" if bounds(x) is None else f"{cur} {fmt(x, 1, .001, True)} million"
+    money_no_trim = lambda x: f"{cur} {fmt(x, 1, .001, False)} million"
     per = lambda x: scenarios(lambda a, b: a / b, x, shares)
-    def show(value, formatter, why, causes):
-        return formatter(value) if bounds(value) is not None else e.unavailable(why, causes)
+    def show(value, formatter, why, causes, text=None):
+        return formatter(value) if bounds(value) is not None else e.unavailable(why, causes, text)
     def add_missing(variables):
         return [e.value_ref(*v) for v in variables if e.val(*v) is None]
     share_causes = add_missing([("eps",year), ("net_income",year)])
@@ -251,10 +277,10 @@ def company_web_document(c, document):
         metric = dict(label=label,detail=detail)
         if not loans:
             if unmatched or not deposits:
-                metric.update(value="Unavailable",qualifier="Loan inventory unresolved")
+                metric.update(value="not known",qualifier="Register of group positions incomplete")
             else:
-                metric.update(value="No loans recorded" if balance_metric else "Not applicable",
-                              qualifier="No borrowing in the submitted register")
+                # D-185: no group loans: "none known" and "n.a.", without a qualifier
+                metric.update(value="none known" if balance_metric else "n.a.")
             metric["trace"] = _gap(register_note, register_refs, metric["value"])
         else:
             amounts, causes, reasons = [], [], []
@@ -277,16 +303,29 @@ def company_web_document(c, document):
                 reasons.append(register_note)
                 causes.extend(register_refs)
             value = total(amounts) if amounts else None
-            metric["value"] = "Unavailable" if value is None else cur + " " + fmt(value,1,.001,True) + "m"
+            metric["value"] = "not known" if value is None else cur + " " + fmt(value,1,.001,True) + "m"
             if len(amounts)<len(loans) or unmatched:
-                part = f"{len(amounts)} of {len(loans)} registered " + ("loan" if len(loans)==1 else "loans")
-                metric["qualifier"] = ("Subtotal for " if amounts else "Available for ") + part
+                # D-185: "1 of 2 loans; L2: interest not entered"
+                missing_ids = []
+                for p in loans:
+                    amount = p["balance"].get(year) if balance_metric else p.get("home_tax_reduction")
+                    if bounds(amount) is None:
+                        rec = e.record("pos_end" if balance_metric else "int_group", year, p["id"])
+                        word = "not found" if "NOT_FOUND" in (rec.get("printed"), rec.get("value")) else (
+                            "not entered" if not rec or rec.get("printed") in (None, "") and rec.get("value") is None else "not known")
+                        what = "amount" if balance_metric else "interest"
+                        missing_ids.append(f"{labels.get(p['id'], p['id'])}: {what} {word}")
+                metric["qualifier"] = f"{len(amounts)} of {len(loans)} " + ("loan" if len(loans)==1 else "loans") + \
+                    ("; " + "; ".join(missing_ids) if missing_ids else "")
                 if unmatched:
-                    metric["qualifier"] += "; additional position direction unresolved"
+                    metric["qualifier"] += "; register of group positions incomplete"
                 metric["trace"] = _gap(" ".join(dict.fromkeys(reasons)), causes, metric["value"])
         metrics.append(metric)
 
-    ownership = dict(label="Parent’s stake",value="Unavailable" if stake is None else fmt(stake,1,100,True)+"%",
+    # D-160: an input the reports do not publish is "not found"; an empty workbook cell is "not entered"
+    stake_record = e.record("stake", year)
+    stake_gap = "not found" if "NOT_FOUND" in (stake_record.get("printed"), stake_record.get("value")) else "not entered"
+    ownership = dict(label="Parent’s stake",value=stake_gap if stake is None else fmt(stake,1,100,True)+"%",
                      detail="Shares outstanding")
     if stake is None:
         ownership["trace"] = e.unavailable("The workbook does not establish the parent’s ownership share",[e.value_ref("stake",year)])
@@ -295,71 +334,23 @@ def company_web_document(c, document):
     parent_name = (c.get("parent") or "") + (f" ({parent_place})" if parent_place else "")
     # D-153: Add "About this document" text
     about_text = (f"Section 1 reports the company's own figures beside its largest loan from and its largest deposit with a group counterparty; "
-                 f"section 2, the break-even stake test for that loan; section 3, the terms and sources of both; "
+                 f"section 2, the break-even stake test for the largest loan from abroad (or the largest loan, if none is from abroad); "
+                 f"section 3, the terms and sources of both; "
                  f"section 4, any information the company wants to add; the appendix, the other loans and deposits and the company figures used, with their sources.")
     
-    intro = [about_text, ""] + [f"Listed in {home}. " + (f"The parent is {parent_name}. " if c.get("parent") else "") +
+    # D-172: Add opening sentence and does not judge
+    intro = [OPENING_SENTENCE, ""] + [NOT_JUDGE_SENTENCE, ""] + [about_text, ""] + [f"Listed in {home}. " + (f"The parent is {parent_name}. " if c.get("parent") else "") +
              (f"The group holds {pct(stake)} of the company. " if stake is not None else "") +
              (f"Per-share amounts use {fmt(shares,2,.001,True)} million shares implied by attributable profit and basic earnings per share. " if shares else "") +
              f"Amounts in {cur}.",
              f"The assessment covers borrowing and deposits between {name} and companies in its group. "
              "L identifies a borrowing and D a deposit or loan made to a group counterparty. The main positions are the largest loan and the largest deposit. Other positions appear in the appendix."]
-    actions = ("borrowed from and placed funds with its group" if loans and deposits else
-               "borrowed from its group" if loans else "placed funds with its group" if deposits else "recorded no group positions")
-    short = [f"In short. The company {actions}."]
-    for group, symbol, noun in [(loans,"S","borrowings"),(deposits,"C","deposits")]:
-        if not group:
-            continue
-        if now.get(symbol) is not None:
-            detail = f"Year-end group {noun} totalled {money(now[symbol])}"
-            if per(now[symbol]) is not None:
-                detail += f", or {cur} {fmt(per(now[symbol]))} per share"
-                if symbol == "S" and eps and eps > 0:
-                    detail += f" ({fmt(divide(per(now[symbol]),eps),1)} times basic earnings per share)"
-            short.append(detail + ".")
-        else:
-            known = [p for p in group if bounds(p["balance"].get(year))]
-            short.append(f"The workbook establishes year-end balances for {len(known)} of {len(group)} {noun}.")
-    if loans and c["results"].get("D1") is not None:
-        short.append(f"The estimated reduction in domestic tax from group interest was {money(c['results']['D1'])}.")
-    if deposits and all(p.get("tax_home") is not None for p in deposits):
-        effects = [bounds(p["tax_home"]) for p in deposits]
-        tax_on_deposits = [sum(v[0] for v in effects),sum(v[1] for v in effects)]
-        short.append(f"Group deposit interest added an estimated {money(tax_on_deposits)} to domestic tax.")
-    if loans:
-        years = [c["annual"][y].get("S") for y in (year-2,year-1,year)]
-        if all(x is not None for x in years) and years[2] != years[1]:
-            change = years[2] - years[1]
-            detail = f"Group loans {'rose' if change>0 else 'fell'} by {money(abs(change))} in {year}"
-            if now.get("EBITDA") and now["EBITDA"] > 0:
-                detail += f" ({fmt(abs(change)/now['EBITDA'],1,trim=True)} times EBITDA)"
-            prev = years[1] - years[0]
-            if prev:
-                detail += f", following {'an increase' if prev>0 else 'a decrease'} of {money(abs(prev))} in {year-1}"
-            short.append(detail + ".")
     
-    # D-153: Add "Not found in..." sentence if applicable
-    not_found_items = []
-    # Check if purpose was not found AND there was a rise in group loans
-    if loans:
-        years = [c["annual"][y].get("S") for y in (year-2,year-1,year)]
-        if all(x is not None for x in years) and years[2] != years[1] and years[2] > years[1]:
-            # There was a rise in group loans, check if purpose is not found
-            if not any(purpose.get("value") for purpose in c["purposes"].values()):
-                not_found_items.append("a stated purpose of the loans")
-    # Check if terms (ending_early, sale) were not found for L1
-    if loans:
-        l1 = loans[0]
-        if l1.get("terms", {}).get("ending_early", {}).get("value") == "NOT_FOUND":
-            not_found_items.append("whether L1 can be ended early")
-        if l1.get("terms", {}).get("sale", {}).get("value") == "NOT_FOUND":
-            parent_name = c.get("parent") or "the parent"
-            not_found_items.append(f"what happens to L1 if {parent_name} sells its stake")
-    if not_found_items:
-        not_found_sentence = f"Not found in the annual reports 2022–2025 and the company's announcements: " + "; ".join(not_found_items) + "."
-        short.append(not_found_sentence)
-    
-    intro.append(" ".join(short))
+    # D-175: Use shared in_short paragraph
+    from in_short import in_short_paragraph
+    short_para = in_short_paragraph(c, year)
+    if short_para:
+        intro.append(" ".join(short_para))
 
     assessment = []
     def assess(label, value, basis, reason, causes, already_per=False):
@@ -377,13 +368,13 @@ def company_web_document(c, document):
         
         # D-153: Per euro of earnings; if EPS ≤ 0, show "n.a. (loss)"
         if eps is not None and bounds(eps) is not None and bounds(eps)[0] <= 0:
-            multiple_cell = "n.a. (loss)" if multiple is not None else "Unavailable"
+            multiple_cell = "n.a. (loss)" if multiple is not None else "not known"
         else:
             multiple_cell = show(multiple, lambda x: fmt(x,multiple_digits), trouble if ps is None else
                                  "Earnings per share are required and must be nonzero",used+denom_cause)
         assessment.append([label,ps_cell,multiple_cell,basis])
     assess("Earnings per share (basic)",eps,local_source([e.record("eps")]),"The company’s basic earnings per share is unavailable",[e.value_ref("eps")],True)
-    assess(f"Share price, 31 December {year}",shared.get("price"),"Growth committee, assessment-date share price",
+    assess(f"Share price, 31 December {year}",shared.get("price"),"Share price on the assessment date",
            "The growth committee’s assessment-date share price is missing",[e.shared("price")],True)
     growth = c["results"].get("A1")
     growth_reason = " ".join(c.get("growth_screen") or []) or "The growth calculation requires earnings per share, the assessment-date share price and the cost of equity"
@@ -409,8 +400,8 @@ def company_web_document(c, document):
         
         if validity_messages:
             basis_text = validity_messages[0]  # First failing check
-            assess("of which value from growth", None, basis_text, growth_reason,
-                   growth_inputs or [e.ref("Parameters","growth_validity",category="method")], True)
+            # For D-153: show "n.a." in value cell with basis as the reason
+            assessment.append(["of which value from growth", "n.a.", "n.a.", basis_text])
         else:
             assess("of which value from growth",growth,growth_reason if growth is None else
                    f"Estimated at a cost of equity of {pct(par['r'])}.",growth_reason,
@@ -423,60 +414,77 @@ def company_web_document(c, document):
            local_source([e.record("debt_external")]),"External borrowings at year-end are unavailable",[e.value_ref("debt_external")])
     
     # D-153: Add total rows for group loans and deposits
-    # Compute totals over ALL positions, not just main
-    all_loans = [p for p in c["positions"] if p["direction"] == "loan"]
-    all_deposits = [p for p in c["positions"] if p["direction"] == "deposit"]
+    # Section 1 rows: total + of-which only with more than one position; single positions are listed individually
+    # D-160: Use only positions that exist at end of 2025
+    all_loans = [p for p in positions_with_labels if p["direction"] == "loan"]
+    all_deposits = [p for p in positions_with_labels if p["direction"] == "deposit"]
     
-    if all_loans:
+    if len(all_loans) > 1:
+        # Multiple loans: show totals and of-which, not individual positions
         total_loan_balance = total(p["balance"].get(year) for p in all_loans)
-        total_loan_interest = total(p["interest"] for p in all_loans)
+        total_loan_interest = _complete([p["interest"] for p in all_loans])
         
-        # Find the largest loan (L1)
         largest_loan = max(all_loans, key=lambda p: bounds(p["balance"].get(year))[0] if bounds(p["balance"].get(year)) else 0)
         
-        # Add total row
         assess(f"Group loans owed, end of {year}", total_loan_balance, local_source([e.record("pos_end",year,p["id"]) for p in all_loans]),
                "Group loan balances are required", [e.value_ref("pos_end",year) for p in all_loans])
         
-        # Add "of which L1" row only if there is more than one loan
-        if len(all_loans) > 1:
-            assess(f"of which {labels[largest_loan['id']]}, the largest", largest_loan["balance"].get(year),
-                   local_source([e.record("pos_end",year,largest_loan["id"])]),
-                   "Largest loan balance is required", [e.value_ref("pos_end",year,largest_loan["id"])])
+        assess(f"of which {labels[largest_loan['id']]}, the largest", largest_loan["balance"].get(year),
+               local_source([e.record("pos_end",year,largest_loan["id"])]),
+               "Largest loan balance is required", [e.value_ref("pos_end",year,largest_loan["id"])])
         
-        # Add interest on group loans (all loans)
+        total_loan_tax = _complete([p.get("tax_home") for p in all_loans])
         assess(f"Interest on group loans, a year", total_loan_interest, local_source([e.record("int_group",year,p["id"]) for p in all_loans]),
-               "Group loan interest is required", [e.value_ref("int_group",year,p["id"]) for p in all_loans])
-    
-    if all_deposits:
-        total_deposit_balance = total(p["balance"].get(year) for p in all_deposits)
-        total_deposit_interest = total(p["interest"] for p in all_deposits)
+               "The total depends on the interest on each loan, not found for some", [e.value_ref("int_group",year,p["id"]) for p in all_loans if p.get("interest") is None])
         
-        # Find the largest deposit (D1)
+        # Add tax row for all loans
+        # D-173: changed from "reduced" to "saved"
+        assess("Corporate income tax saved by deducting that interest, a year",
+               total_loan_tax,
+               f"Estimated at {pct(c['tax_rate'])}" + (f": {money(total_loan_tax)}." if total_loan_tax is not None else "; the interest on some loans is not found."),
+               "The tax depends on the interest on each loan, not found for some", [e.value_ref("int_group",year,p["id"]) for p in all_loans if p.get("interest") is None] or [e.value_ref("tax_rate")])
+    
+    if len(all_deposits) > 1:
+        # Multiple deposits: show totals and of-which, not individual positions
+        total_deposit_balance = total(p["balance"].get(year) for p in all_deposits)
+        total_deposit_interest = _complete([p["interest"] for p in all_deposits])
+        
         largest_deposit = max(all_deposits, key=lambda p: bounds(p["balance"].get(year))[0] if bounds(p["balance"].get(year)) else 0)
         
-        # Add total row
         assess(f"Group deposits held, end of {year}", total_deposit_balance, local_source([e.record("pos_end",year,p["id"]) for p in all_deposits]),
                "Group deposit balances are required", [e.value_ref("pos_end",year) for p in all_deposits])
         
-        # Add "of which D1" row only if there is more than one deposit
-        if len(all_deposits) > 1:
-            assess(f"of which {labels[largest_deposit['id']]}, the largest", largest_deposit["balance"].get(year),
-                   local_source([e.record("pos_end",year,largest_deposit["id"])]),
-                   "Largest deposit balance is required", [e.value_ref("pos_end",year,largest_deposit["id"])])
+        assess(f"of which {labels[largest_deposit['id']]}, the largest", largest_deposit["balance"].get(year),
+               local_source([e.record("pos_end",year,largest_deposit["id"])]),
+               "Largest deposit balance is required", [e.value_ref("pos_end",year,largest_deposit["id"])])
         
-        # Add interest on group deposits (all deposits)
+        total_deposit_tax = _complete([p.get("tax_home") for p in all_deposits])
         assess(f"Interest on group deposits, a year", total_deposit_interest, local_source([e.record("int_group",year,p["id"]) for p in all_deposits]),
-               "Group deposit interest is required", [e.value_ref("int_group",year,p["id"]) for p in all_deposits])
+               "The total depends on the interest on each deposit, not found for some", [e.value_ref("int_group",year,p["id"]) for p in all_deposits if p.get("interest") is None])
+        
+        # Add tax row for all deposits
+        rate = shared.get("tau_B")
+        assess("Corporate income tax on that interest, a year",
+               total_deposit_tax,
+               f"Estimated at {pct(rate)}" + (f": {money(total_deposit_tax)}." if total_deposit_tax is not None else "; the interest on some deposits is not found."),
+               "The tax depends on the interest on each deposit, not found for some", [e.value_ref("int_group",year,p["id"]) for p in all_deposits if p.get("interest") is None] or [e.shared("tau_B")])
     
     handled = set()
+    # Skip individual rows for position types that already have totals
+    skip_loans = len(all_loans) > 1
+    skip_deposits = len(all_deposits) > 1
+    
     for p in ordered(main):
         pid, loan = p["id"], p["direction"] == "loan"
         members = p.get("joint_ids") or [pid]
         if pid in handled:
             continue
+        # Skip individual loan/deposit rows if we already added totals
+        if (loan and skip_loans) or (not loan and skip_deposits):
+            handled.update(members)
+            continue
         handled.update(members)
-        grouped = ordered([x for x in c["positions"] if x["id"] in members])
+        grouped = ordered([x for x in positions_with_labels if x["id"] in members])
         for member in grouped:
             if member not in main:
                 continue
@@ -487,7 +495,10 @@ def company_web_document(c, document):
         ids = " and ".join(labels[x["id"]] for x in grouped)
         amount = p.get("joint_total") if len(members)>1 else p.get("interest")
         why, ic = interest_cause(p)
-        basis = why
+        # D-187: the team's search note goes to the explanation (draft); the cell shows the gap word
+        rec = e.record("int_group", year, p["id"])
+        basis = e.unavailable(why, ic, "not found" if rec.get("printed") == "NOT_FOUND" else
+                              "not entered" if rec.get("printed") in (None, "") else "not known")
         if amount is not None:
             if len(members)>1:
                 parts = [f"Reported together for {ids}: {money(amount)}."]
@@ -497,7 +508,10 @@ def company_web_document(c, document):
                         parts.append(f"{labels[member['id']]}: {money(member['interest'])} ({method}).")
                 basis = " ".join(parts)
             else:
-                basis = f"{p.get('interest_basis','Recorded').capitalize()}: {money(amount)}."
+                method = str(p.get('interest_basis') or 'recorded')
+                method = {"estimated: fixed rate times average balance": "estimated from the stated rate and the average balance",
+                          "estimated: remainder of reported joint interest": "estimated as the reported joint interest less that of the other positions"}.get(method, method)
+                basis = f"{method[0].upper() + method[1:]}: {money(amount)}."
                 if p.get("rate") is not None and p.get("average") is not None:
                     basis += f" {pct(p['rate'])} on an average balance of {money(p['average'])}."
         assess(f"Interest {'on' if loan else 'earned on'} {ids}, a year", amount,basis,why,ic)
@@ -506,19 +520,26 @@ def company_web_document(c, document):
         if loan and len(members) > 1 and set(members) == {x["id"] for x in loans} and c["results"].get("D1") is not None:
             tax = c["results"]["D1"]
         why_tax = "Annual position interest and the applicable domestic tax rate are required"
-        tax_causes = (ic if amount is None else []) + (deduction_causes() if loan and c.get("tax_rate") is None else [])
-        if not loan and shared.get("tau_B") is None:
-            tax_causes.append(e.shared("tau_B"))
+        # D-160: If interest is not found, tax is "not known" (can be estimated but input is missing)
+        if amount is None:
+            tax_reason = "Tax depends on interest, which is not found"
+            tax_causes = ic
+        else:
+            tax_reason = why_tax
+            tax_causes = (deduction_causes() if loan and c.get("tax_rate") is None else [])
+            if not loan and shared.get("tau_B") is None:
+                tax_causes.append(e.shared("tau_B"))
         rate = c["tax_rate"] if loan else shared.get("tau_B")
-        assess("Corporate income tax reduced by deducting that interest, a year" if loan else
+        # D-173: changed from "reduced" to "saved"
+        assess("Corporate income tax saved by deducting that interest, a year" if loan else
                "Corporate income tax on that interest, a year",tax,
-               (f"Estimated at {pct(rate)}" + (f": {money(tax)}." if tax is not None else ".") if rate is not None else why_tax),why_tax,
-               tax_causes or ic)
+               (f"Estimated at {pct(rate)}" + (f": {money(tax)}." if tax is not None else ".") if rate is not None else why_tax),
+               tax_reason, tax_causes)
     assess("Dividends paid",e.val("dividends_paid"),local_source([e.record("dividends_paid")]),"Dividends paid are unavailable",[e.value_ref("dividends_paid")])
     leverage_deps = add_missing([("cash_end",year),("debt_external",year)])
     if now.get("EBITDA") is None:
         leverage_deps += add_missing([("ebitda",year),("ebit",year),("da",year)])
-    leverage_deps += [e.value_ref("pos_end",year,p["id"]) for p in c["positions"] if p["balance"].get(year) is None]
+    leverage_deps += [e.value_ref("pos_end",year,p["id"]) for p in positions_with_labels if p["balance"].get(year) is None]
     leverage = (f"net cash of {money(-now['NFD'])}" if now.get("NFD") is not None and now["NFD"]<0 else
                 show(now.get("ND/EBITDA"),lambda x: fmt(x,1)+" times EBITDA",
                      "Company net debt divided by EBITDA requires complete positions, cash, outside borrowings and positive EBITDA",
@@ -527,11 +548,52 @@ def company_web_document(c, document):
                [e.value_ref("grp_nd_ebitda")])
     sections = [_section("1 Assessment results",[_table([str(year),"Per share",{"EUR":"Per euro of earnings","PLN":"Per zloty of earnings"}.get(cur,f"Per {cur} 1 of earnings"),"Basis"],assessment),
              deepcopy(layout["growth_note"]),
-             _block("paragraph",_join([f"Net debt in years of EBITDA, end of {year}. {name}:",leverage,". Parent group:",grp], " ")),
+             _block("paragraph",_join([f"Net debt in years of EBITDA, end of {year}. {name}:",_join([leverage,"."],""),
+                                       "Parent group:",_join([grp,"."],"")], " ")),
              _block("note", "Per euro of earnings: the amount per share divided by earnings per share (EPS).")])]
 
     method = layout["stake_method"].replace(" The test is explained in detail at [web address].","")
-    stake_blocks = [_block("paragraph",method)]
+    all_loans = [p for p in positions_with_labels if p["direction"] == "loan"]
+    # Sort by balance descending to find L1 (the largest loan)
+    all_loans_sorted = sorted(all_loans, key=lambda p: (p["balance"].get(2025) is None, -(p["balance"].get(2025) or 0), p["id"]))
+    loans = [p for p in all_loans if p.get("is_c1")]
+    non_c1_loan_labels = [labels[p["id"]] for p in all_loans if not p.get("is_c1")]
+    note_text = ""
+    # D-158: Check if C1 is not L1 (the largest loan)
+    if non_c1_loan_labels:
+        # Check if C1 is not the first (largest) loan when sorted by balance
+        l1_is_c1 = all_loans_sorted[0].get("is_c1") if all_loans_sorted else False
+        if not l1_is_c1 and loans:
+            # C1 is not L1, so use D-158 wording
+            c1_label = labels[loans[0]["id"]]
+            # Format loan labels with proper conjunction
+            if len(non_c1_loan_labels) == 1:
+                non_c1_str = non_c1_loan_labels[0]
+            else:
+                # For 2+ items, join with commas and 'and' before the last
+                non_c1_str = ", ".join(non_c1_loan_labels[:-1]) + " and " + non_c1_loan_labels[-1]
+            # Determine if C1 is from abroad
+            c1_country = loans[0].get("country")
+            home_country = c["country"]
+            c1_from_abroad = code(c1_country) != code(home_country) if c1_country else False
+            # Handle plural for multiple non-C1 loans
+            other_loans = "loans" if len(non_c1_loan_labels) > 1 else "loan"
+            are_is = "are" if len(non_c1_loan_labels) > 1 else "is"
+            if c1_from_abroad:
+                note_text = f"The test covers the largest loan from abroad, {c1_label}; the other group {other_loans}, {non_c1_str}, {are_is} not tested."
+            else:
+                note_text = f"The test covers the largest loan; the other group {other_loans}, {non_c1_str}, {are_is} listed in the appendix."
+        else:
+            # Format loan labels with proper conjunction
+            if len(non_c1_loan_labels) == 1:
+                loan_str = non_c1_loan_labels[0]
+            else:
+                # For 2+ items, join with commas and 'and' before the last
+                loan_str = ", ".join(non_c1_loan_labels[:-1]) + " and " + non_c1_loan_labels[-1]
+            other_loans = "loans" if len(non_c1_loan_labels) > 1 else "loan"
+            are_is = "are" if len(non_c1_loan_labels) > 1 else "is"
+            note_text = f"The test covers the largest loan; the other group {other_loans}, {loan_str}, {are_is} listed in the appendix."
+    stake_blocks = [_block("paragraph",method + (" " + note_text if note_text else ""))]
     stake_headers = ["Group loan","Group's stake in the borrowing company","Per 100 of interest: tax saved by the borrowing company",
                      "Per 100 of interest: tax paid by the group counterparty","Break-even group stake","Does it lower the group's tax?"]
     stake_footnote = "Break-even group stake equals the group’s share of the counterparty tax divided by the tax saved by the borrower, both per 100 of interest."
@@ -548,7 +610,7 @@ def company_web_document(c, document):
                 if conditional is not None:
                     th = f"{pct(conditional)} if fully deductible. {p['break_even_note']}"
             if bounds(p.get("break_even")) and bounds(p["break_even"])[0]>1:
-                th += " (above 100%)"
+                th = "above 100% (not reached at any stake)"
             outcome = {"above":"Yes","below":"No","equal":"No change"}.get(p.get("outcome"))
             if outcome is None:
                 if bounds(p.get("break_even")) and stake is not None:
@@ -557,22 +619,25 @@ def company_web_document(c, document):
                         uncertain += deduction_causes()
                     outcome = e.unavailable("The group’s stake falls within the possible break-even range, so the tax comparison has no single outcome",
                                             uncertain or [e.ref("Parameters","break_even",position=p["id"],category="method")],
-                                            "Not known")
+                                            "not known")
                 else:
+                    # D-157: If lender's country is not stated, use "Not known"
+                    text = "not known" if not code(p.get("country")) else "not found"
                     outcome = e.unavailable("The actual stake cannot be compared with a supported break-even stake",
-                        lcauses+tcauses+([e.value_ref("stake")] if stake is None else []) or [e.ref("Parameters","break_even",position=p["id"],category="method")])
+                        lcauses+tcauses+([e.value_ref("stake")] if stake is None else []) or [e.ref("Parameters","break_even",position=p["id"],category="method")],
+                        text)
             stake_rows.append([labels[p["id"]],show(stake,pct,"The group’s stake in the borrower is unavailable",[e.value_ref("stake")]),
                                show(tax,lambda x:fmt(x,2,100,True),"The domestic tax saved per 100 of interest is unavailable",tcauses),
                                show(p.get("lender_tax"),lambda x:fmt(x,2,100,True),"The lender's country or applicable tax rate is unresolved",lcauses),th,outcome])
-            assumptions.append(f"{labels[p['id']]}: {p.get('lender_tax_basis') or 'The counterparty tax is unresolved'}. " +
-                               (f"Group ownership of the counterparty: {pct(p['owner_share'])} ({p['owner_share_basis']})." if p.get("owner_share") is not None else ""))
+            assumptions.append(f"{labels[p['id']]}: {lender_basis_text(p.get('lender_tax_basis')) or 'the lender’s tax is not known'}. " +
+                               (f"Group ownership of the counterparty: {pct(p['owner_share'])} ({owner_basis_text(p['owner_share_basis'])})." if p.get("owner_share") is not None else ""))
         stake_blocks += [_table(stake_headers,stake_rows),_block("note"," ".join([stake_footnote]+assumptions))]
     else:
         no_loan = _gap("The submitted Positions sheet records no borrowing from a group counterparty.",
                        [e.ref("Positions","direction","D6:D11",category="not_applicable")],
                        "Not applicable. The company records no borrowing from a group counterparty.")
         if unmatched or not deposits:
-            no_loan = _gap(register_note,register_refs,"Unavailable. The submitted register does not establish a loan inventory.")
+            no_loan = _gap(register_note,register_refs,"not known: the register of group positions is incomplete.")
         no_loan["output"] = "Break-even stake test"
         no_loan_table = _table(stake_headers,[[no_loan,"","","","",""]])
         no_loan_table["table"]["spans"] = {"0,0":6}
@@ -588,27 +653,29 @@ def company_web_document(c, document):
                 balance = p["balance"].get(y)
                 if balance is not None:
                     # State the currency and magnitude alongside the first visible balance.
-                    display = fmt(balance,3,.001,True) if years else money(balance)
+                    # D-189: one decimal for every year; currency and magnitude with the first
+                    display = fmt(balance,1,.001,True) if years else money(balance)
                     years.append(f"{y}: {display}")
             missing = [y for y in range(year-4,year+1) if p["balance"].get(y) is None]
             hist = "; ".join(years)
             if missing:
                 hist = e.unavailable("No supported balance for the listed years",
                       [e.value_ref("pos_end",y,pid) for y in missing],
-                      (hist+"; " if hist else "") + ", ".join(map(str,missing))+": unavailable")
+                      (hist+"; " if hist else "") + ", ".join(map(str,missing))+": not found")
             pos_name = str(p["name"])
             if not p.get("named") and pos_name.lower().startswith("not named:"):
                 pos_name = pos_name.split(":",1)[1].strip()
             country_name = COUNTRY_NAMES.get(p.get("country"),p.get("country"))
+            country_name = {"Netherlands": "the Netherlands", "United States": "the United States"}.get(country_name, country_name)
             cp = pos_name + (f" ({country_name})" if country_name and country_name.casefold() not in pos_name.casefold() else "")
             if p.get("named") and str(p["name"]).casefold()==str(c.get("parent","")).casefold():
                 cp += ", the parent"
-            elif "cash pool" in str(p.get("note") or "").casefold():
+            elif "cash pool" in str(p.get("note") or "").casefold() and "cash pool" not in cp.casefold():
                 cp += ", cash pool"
             if not p.get("country") or not p.get("named"):
                 causes = ([e.pos_ref(p,"counterparty")] if not p.get("named") else []) + ([e.pos_ref(p,"country")] if not p.get("country") else [])
                 cp=e.unavailable("The company records no verified "+("counterparty name or country" if not p.get("country") and not p.get("named") else ("counterparty country" if not p.get("country") else "counterparty name")),
-                                 causes,cp+(" (country unconfirmed)" if not p.get("country") else ""))
+                                 causes,cp+("; country not stated" if not p.get("country") else ""))
             why, ic=interest_cause(p)
             interest_cell=show(p.get("interest"),money,why,ic)
             if p.get("joint_ids"):
@@ -637,21 +704,39 @@ def company_web_document(c, document):
         # If per_share_val is a detail object, extract the value
         if isinstance(per_share_val, dict) and "text" in per_share_val:
             per_share_val = per_share_val.get("text")
-        # Try to parse the value
+        # Try to parse the value - handle strings like "EUR 0.75" or "0.75"
         try:
-            per_val = float(per_share_val.split()[0].replace(",", "")) if per_share_val and isinstance(per_share_val, str) else None
+            if isinstance(per_share_val, str):
+                # Extract the numeric part from strings like "EUR 0.75" or "0.75"
+                parts = per_share_val.split()
+                # Find the first part that looks like a number
+                per_val_str = None
+                for part in parts:
+                    if part.replace(".", "").replace(",", "").replace("-", "").isdigit():
+                        per_val_str = part
+                        break
+                per_val = float(per_val_str.replace(",", "")) if per_val_str else None
+            elif isinstance(per_share_val, (int, float)):
+                per_val = float(per_share_val)
+            else:
+                per_val = None
         except:
             per_val = None
         try:
-            eps_num = float(eps_val.split()[0].replace(",", "")) if eps_val and isinstance(eps_val, str) else None
+            if isinstance(eps_val, str):
+                eps_num = float(eps_val.split()[0].replace(",", ""))
+            elif isinstance(eps_val, (int, float)):
+                eps_num = float(eps_val)
+            else:
+                eps_num = None
         except:
             eps_num = None
         if eps_num is not None and eps_num <= 0:
-            return "n.a. (loss)" if per_val is not None else "Unavailable"
+            return "n.a. (loss)" if per_val is not None else "not known"
         elif per_val is not None and eps_num is not None:
-            return fmt(per_val / eps_num)
+            return fmt(per_val / eps_num, digits=1)
         else:
-            return "Unavailable"
+            return "not known"
     
     # D-153: Appendix table with per euro of earnings column
     def appendix_table(items):
@@ -662,15 +747,15 @@ def company_web_document(c, document):
             if not p.get("named") and pos_name.lower().startswith("not named:"):
                 pos_name = pos_name.split(":",1)[1].strip()
             country_name = COUNTRY_NAMES.get(p.get("country"),p.get("country"))
+            country_name = {"Netherlands": "the Netherlands", "United States": "the United States"}.get(country_name, country_name)
             cp = pos_name + (f" ({country_name})" if country_name and country_name.casefold() not in pos_name.casefold() else "")
             if p.get("named") and str(p["name"]).casefold()==str(c.get("parent","")).casefold():
                 cp += ", the parent"
-            elif "cash pool" in str(p.get("note") or "").casefold():
+            elif "cash pool" in str(p.get("note") or "").casefold() and "cash pool" not in cp.casefold():
                 cp += ", cash pool"
             # D-153: Per euro of earnings
-            eps_val = shared.get("eps")
             per_share_val = per_cell(p["balance"].get(year),"The closing position balance is unavailable",[e.value_ref("pos_end",year,pid)])
-            per_euro = per_euro_of_earnings(per_share_val, eps_val)
+            per_euro = per_euro_of_earnings(per_share_val, eps)
             rows.append([labels[pid],cp,money(p["balance"].get(year)),per_share_val,
                          per_euro, term_cell(p,"rate"), local_source([r for r in c["values"] if r.get("item")==pid and r["var"] in ("pos_end","int_group") and r.get("value") is not None])])
         return _table(["ID","Group counterparty (country)",f"Amount, end of {year}","Per share","Per euro of earnings","Interest rate, a year","Source"],rows)
@@ -679,27 +764,79 @@ def company_web_document(c, document):
         section3.append(pos_table(main))
     else:
         section3.append(_block("paragraph","There are no recorded main group positions."))
-    if any(p["balance"].get(year) is None for p in c["positions"]):
+    if any(p["balance"].get(year) is None for p in positions_with_labels):
         section3.append(_block("note",e.unavailable("The assessment requires a closing balance for every position.",
-            [e.value_ref("pos_end",year,p["id"]) for p in c["positions"] if p["balance"].get(year) is None],
+            [e.value_ref("pos_end",year,p["id"]) for p in positions_with_labels if p["balance"].get(year) is None],
             "All recorded positions are shown because their share of gross closing balances cannot be calculated.")))
     else:
-        section3.append(_block("note","Positions are ranked by gross year-end balances. Source IDs refer to the team’s source register."))
+        section3.append(_block("note","Positions are ranked by gross year-end balances."))
     details=document["sections"][2].get("notes",[])
-    purposes=[s for s in details if s.startswith(("Purpose in ", "In 20"))]
+    purposes=[s for s in details if s.startswith(("Purpose in ", "In 20", "In the same year", "in the same year", "Purpose: "))]
     if purposes:
-        section3.append(_block("paragraph","Purpose stated by the company. "+" ".join(purposes)))
+        # Separate purposes from year sentences
+        purpose_strings = [s for s in purposes if s.startswith(("Purpose in ", "Purpose: "))]
+        year_strings = [s for s in purposes if s.startswith(("In 20", "In the same year", "in the same year"))]
+        
+        # Process purpose strings: strip "Purpose: " prefix
+        purpose_strings = [s.replace("Purpose: ", "") if s.startswith("Purpose: ") else s for s in purpose_strings]
+        
+        # Sort year strings by year in descending order and fix capitalization
+        import re
+        def get_year(s):
+            match = re.search(r'as the rise of (\d{4})', s)
+            return int(match.group(1)) if match else 0
+        
+        year_strings_sorted = sorted(year_strings, key=get_year, reverse=True)
+        # Fix capitalization: first starts with "In", rest with "in"
+        for i, s in enumerate(year_strings_sorted):
+            if s.startswith("in "):
+                if i == 0:
+                    year_strings_sorted[i] = "In " + s[3:]
+            elif s.startswith("In "):
+                if i > 0:
+                    year_strings_sorted[i] = "in " + s[3:]
+        
+        # Join purpose strings with space, year sentences with semicolon
+        joined_purposes = " ".join(purpose_strings) if purpose_strings else ""
+        # Add period only to the last year string
+        if year_strings_sorted:
+            year_strings_with_period = year_strings_sorted[:-1] + [year_strings_sorted[-1] if year_strings_sorted[-1].endswith('.') else year_strings_sorted[-1] + '.']
+            joined_years = "; ".join(year_strings_with_period) if year_strings_with_period else ""
+        else:
+            joined_years = ""
+        
+        # Combine: if there are purpose strings, use them; otherwise add "None found."
+        if joined_purposes or joined_years:
+            prefix = "Purpose stated by the company. "
+            if not purpose_strings and joined_years:
+                prefix += "None found. "
+            # Combine purposes and year sentences
+            if joined_purposes and joined_years:
+                joined = joined_purposes.rstrip() + " " + joined_years
+            elif joined_years:
+                joined = joined_years
+            else:
+                joined = joined_purposes
+            joined = joined[:1].upper() + joined[1:]   # D-187: the team's quote starts a sentence
+            section3.append(_block("paragraph", prefix + joined))
+        else:
+            section3.append(_block("paragraph",e.unavailable("The workbook gives no company statement explaining the purpose of the funding.",
+                                [e.ref("Entities","stated_purpose","B16:B19")],"Purpose stated by the company. None found.")))
     else:
         section3.append(_block("paragraph",e.unavailable("The workbook gives no company statement explaining the purpose of the funding.",
                             [e.ref("Entities","stated_purpose","B16:B19")],"Purpose stated by the company. None found.")))
     # D-153: Terms paragraph - state what is found, then "Not found: ..." for missing terms
     terms_found = []
     terms_not_found = []
+    # Use "it" instead of label if there's only one main position
+    use_it = len(main) == 1
+    label_it = "it" if use_it else labels.get(main[0]["id"]) if main else "it"
+    
     for p in ordered(main):
         # Maturity
         maturity = p["terms"].get("maturity") or {}
         if maturity.get("value") not in (None, "", "NOT_FOUND"):
-            terms_found.append(f"{labels[p['id']]}: maturity or notice: {maturity.get('value')}")
+            terms_found.append(f"{labels[p['id']]} is {maturity.get('value')}")
         else:
             terms_not_found.append(f"the maturity of {labels[p['id']]}")
         # Early repayment
@@ -707,36 +844,43 @@ def company_web_document(c, document):
         if early.get("value") not in (None, "", "NOT_FOUND"):
             terms_found.append(f"{labels[p['id']]}: early repayment or withdrawal: {early.get('value')}")
         else:
-            terms_not_found.append(f"whether {labels[p['id']]} can be ended early")
+            # D-173: changed from "ended" to "repaid"
+            terms_not_found.append(f"whether {label_it if use_it else labels[p['id']]} can be repaid early")
         # Sale/change of control
         sale = p["terms"].get("sale") or {}
         if sale.get("value") not in (None, "", "NOT_FOUND"):
             terms_found.append(f"{labels[p['id']]}: change of control: {sale.get('value')}")
         else:
             parent_name = c.get("parent") or "the parent"
-            terms_not_found.append(f"what happens to {labels[p['id']]} if {parent_name} sells its stake")
+            terms_not_found.append(f"what happens to {label_it if use_it else labels[p['id']]} if {parent_name} sells its stake")
     
     # Build terms paragraph
     if terms_found and terms_not_found:
+        # Add "and" before the last not found item
+        if len(terms_not_found) > 1:
+            terms_not_found[-1] = "and " + terms_not_found[-1]
         terms_text = "Maturity and other terms. " + "; ".join(terms_found) + ". Not found: " + ", ".join(terms_not_found) + "."
     elif terms_found:
         terms_text = "Maturity and other terms. " + "; ".join(terms_found) + "."
     elif terms_not_found:
+        if len(terms_not_found) > 1:
+            terms_not_found[-1] = "and " + terms_not_found[-1]
         terms_text = "Maturity and other terms. Not found: " + ", ".join(terms_not_found) + "."
     else:
         terms_text = "Maturity and other terms."
     section3.append(_block("paragraph", terms_text))
     # D-153: Add table note for Other terms column
-    section3.append(_block("note", "Other terms: whether either side can end the position early, and what happens to it if the company is sold."))
+    # D-173: changed from "end" to "repaid"
+    section3.append(_block("note", "Other terms: whether the position can be repaid early, and what happens to it if the company is sold."))
     included=[p for p in deposits if str(p.get("included_in_cash") or "").upper()=="Y"]
     unknown_cash=[p for p in deposits if str(p.get("included_in_cash") or "").upper() not in ("Y","N")]
     cash=now.get("cash")
     bank=None if cash is None or unknown_cash or any(p["balance"].get(year) is None for p in included) else cash-sum(p["balance"][year] for p in included)
     bank_causes=add_missing([("cash_end",year)]) + [e.value_ref("pos_end",year,p["id"]) for p in included if p["balance"].get(year) is None] + [e.pos_ref(p,"included_in_cash") for p in unknown_cash]
     bank_cell=show(bank,money,"Cash outside group deposits requires the cash balance and the amount of each group deposit included in it",bank_causes)
-    section3.append(_block("paragraph",_join(["Own cash. Cash at banks outside the group at year-end:",bank_cell])))
+    section3.append(_block("paragraph",_join([_join(["Own cash. Cash at banks outside the group at year-end:",bank_cell]),"."],"")))
     sections.append(_section("3 The largest loan and deposit, and sources", section3))
-    statement=document["sections"][3].get("paragraphs",[]) or ["No company statement was supplied."]
+    statement=document["sections"][3].get("paragraphs",[]) or ["The company has not commented."]
     sections.append(_section("4 Information from the company",[_block("paragraph",v) for v in statement]))
 
     appendix = [appendix_table(smaller)] if smaller else [_block("paragraph","All recorded positions are listed in section 3.")]
@@ -746,36 +890,19 @@ def company_web_document(c, document):
               [f"Cash; borrowings from banks and bondholders, end of {year}",
                _join([bank_cell,company_figure("debt_external","Outside borrowings")],"; "),
                local_source([e.record("debt_external"),e.record("cash_end")]+[e.record("pos_end",year,p["id"]) for p in included])],
-              [f"Share price, 31 December {year}",show(shared.get("price"),lambda x:cur+" "+fmt(x),"Assessment-date closing price is missing",[e.shared("price")]),"Growth committee, share price"]]
+              [f"Share price, 31 December {year}",show(shared.get("price"),lambda x:cur+" "+fmt(x),"Assessment-date closing price is missing",[e.shared("price")]),"Share price on the assessment date"]]
     # D-153: Add deduction row to company figures
-    deduction_text = "yes: the company pays corporate income tax, and its interest is below the legal cap (30% of EBITDA)"
     usable_value = now.get("usable")
     saves_tax_value = now.get("savesTax")
     if usable_value == "doubtful" or saves_tax_value == "may not save tax":
         deduction_text = "not certain: may not save tax"
     elif usable_value == "usable" or saves_tax_value == "saves tax":
-        deduction_text = "yes: saves tax"
-    figures.append(["Does deducting the interest reduce tax in 2025?", deduction_text,
+        deduction_text = "yes: the company pays corporate income tax, and its interest is below the legal cap (30% of EBITDA)"
+    else:
+        deduction_text = usable_value or "not known"
+    # D-172: changed from "reduce" to "save"
+    figures.append(["Does deducting the interest save tax in 2025?", deduction_text,
                    local_source([e.record("cur_tax"),e.record("int_expense_total"),e.record("int_income_total")])])
-    if loans:
-        # Convert internal representation to new v0.62 wording
-        usable_value = now.get("usable")
-        if usable_value == "usable":
-            deduction = "yes: saves tax"
-        elif usable_value == "doubtful":
-            deduction = "not certain: may not save tax"
-        else:
-            deduction = usable_value or e.unavailable("The domestic interest deduction cannot be determined",deduction_causes())
-        if isinstance(deduction,str):
-            detail = [deduction.capitalize()+"."]
-            if now.get("curTax") is not None:
-                detail.append(f"Consolidated current income tax was {money(now['curTax'])}.")
-            if now.get("netInt") is not None:
-                detail.append(f"Net interest expense was {money(now['netInt'])}.")
-            if shared.get("limit_ratio") is not None and shared.get("limit_threshold") is not None:
-                detail.append(f"The deduction limit is the higher of {pct(shared['limit_ratio'])} of EBITDA and {money(shared['limit_threshold'])}.")
-            deduction = " ".join(detail)
-        figures.append(["Interest deductible in "+home,deduction,local_source([e.record("cur_tax"),e.record("int_expense_total"),e.record("int_income_total")])])
     agreement=next((v for k,v in c["entities"].items() if k.startswith("agreement with")), {})
     if agreement.get("value") and "conflict" not in str(agreement["value"]).lower():
         agreement_val=str(agreement["value"])
@@ -790,8 +917,9 @@ def company_web_document(c, document):
         fields=("cp_int_income","cp_int_expense","cp_pbt","cp_particip","cp_tax")
         for p in loans:
             if p.get("has_funding_inputs"):
-                v=_join(["Equity-funded share",show(par.get("theta"),pct,"Lender funding requires the lender’s own interest income and expense",add_missing([("cp_int_income",year,"C1"),("cp_int_expense",year,"C1")])),
-                         "Tax on profit",show(par.get("tauL"),pct,"Lender tax requires its own adjusted profit and current tax",add_missing([(f,year,"C1") for f in fields[2:]])+[e.shared("min_tax")])])
+                # D-187: "own capital 30%; tax on profit 25%"
+                v=_join(["own capital",_join([show(par.get("theta"),pct,"Lender funding requires the lender’s own interest income and expense",add_missing([("cp_int_income",year,"C1"),("cp_int_expense",year,"C1")])),";"],""),
+                         "tax on profit",show(par.get("tauL"),pct,"Lender tax requires its own adjusted profit and current tax",add_missing([(f,year,"C1") for f in fields[2:]])+[e.shared("min_tax")])])
                 sr=local_source([e.record(f,year,"C1") for f in fields])
             elif p.get("lender_tax_basis")=="home statutory rate assumed":
                 v = f"{pct(p['lender_tax'])}, using the home statutory rate for this domestic group lender."
@@ -806,17 +934,17 @@ def company_web_document(c, document):
                 if p.get("is_c1"):
                     causes+=add_missing([(f,year,"C1") for f in fields])
                 reason="The workbook has no verified funding breakdown for this group lender"
-                v=e.unavailable(reason,causes, str(p.get("lender_tax_basis") or "Funding and tax unavailable") + ". Funding breakdown unavailable.")
-                sr=refs([e.record(f,year,"C1") for f in fields]) if p.get("is_c1") else ""
+                v=e.unavailable(reason,causes, (lender_basis_text(p.get("lender_tax_basis")) or "the lender's tax is not known") + ". The lender's funding is not known.")
+                sr=refs([e.record(f,year,"C1") for f in fields]) if p.get("is_c1") and not p.get("account_conflict") else ""
                 if not sr:
                     sr=e.unavailable(reason,causes)
             label = ("Group counterparty's funding and tax (for the break-even stake test)" if len(loans)==1 and not deposits
                      else "Funding and tax of the group counterparty of "+labels[p["id"]])
             figures.append([label,v,sr])
     appendix.append(_table(["Company figures","Value","Source"],figures))
-    appendix.append(_block("note","Source identifiers refer to the documents listed in section 3 and the source register."))
+    appendix.append(_block("note","Sources: AR annual report; FS single-entity accounts; MR management report; ANN announcement; p. page."))
     glossary = deepcopy(layout["glossary"])
-    if any("cash pool" in str(p.get("note") or "").casefold().replace("-"," ") for p in c["positions"]):
+    if any("cash pool" in str(p.get("note") or "").casefold().replace("-"," ") for p in positions_with_labels):
         at = next(i for i,run in enumerate(glossary["runs"]) if run["text"]=="Cost of equity:")
         glossary["runs"][at:at] = [dict(text="Cash pool:",style="italic"),
                                    dict(text=" spare cash of group companies, placed with one of them. ",style="plain")]

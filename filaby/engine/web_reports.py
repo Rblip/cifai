@@ -63,10 +63,13 @@ def position_tax_table(company):
     # readers see a supported loan or deposit even if another position has no rate.
     _, _, labels = rank_positions(company["positions"])
     rows = []
+    # D-160: Only include positions that have labels (i.e., exist at end of 2025)
     for p in company["positions"]:
+        if p["id"] not in labels:
+            continue
         loan = p["direction"] == "loan"
         amounts = [p.get("interest"), p.get("tax_home"), p.get("tax_counterparty")]
-        rows.append([labels[p["id"]], p["name"], p["country"] or "Unrecorded",
+        rows.append([labels[p["id"]], p["name"], p["country"] or "country not stated",
                      "Loan" if loan else "Deposit",
                      *[fmt(v, 3, .001, True) for v in amounts]])
     return {"caption": "Estimated annual effects, " + company["currency"] + " million",
@@ -74,6 +77,60 @@ def position_tax_table(company):
                         "Company tax saved on loans or incurred on deposits",
                         "Counterparty tax incurred on loans or saved on deposits"], "rows": rows}
 
+
+
+_SKIP = {"name", "id", "title", "company", "causes", "pdf", "pdf_publication", "workbook", "evidence", "links", "kind",
+         "country", "currency", "flag", "flags", "trace_id", "refs", "missing_contributions"}
+
+
+def short_name(name):
+    """Drop leading abbreviations (\"Dr. Ing. h.c. F. Porsche AG\" -> \"Porsche AG\"); keep at least two words."""
+    words = str(name).split()
+    while len(words) > 2 and words[0].endswith("."):
+        words.pop(0)
+    return " ".join(words)
+
+
+def short_names(documents, names):
+    pairs = [(n, short_name(n)) for n in names if short_name(n) != n]
+    for doc in documents:
+        seen = set()
+
+        def fix(text):
+            for full, short in pairs:
+                start = 0
+                while True:
+                    i = text.find(full, start)
+                    if i < 0:
+                        break
+                    if full in seen:
+                        text = text[:i] + short + text[i + len(full):]
+                        start = i + len(short)
+                    else:
+                        seen.add(full)
+                        rest = text[i + len(full):]
+                        add = "" if rest.startswith(f" ({short})") else f" ({short})"
+                        text = text[:i + len(full)] + add + rest
+                        start = i + len(full) + len(add)
+            return text
+
+        def walk(v):
+            if isinstance(v, dict):
+                for k in list(v):
+                    if k in _SKIP:
+                        continue
+                    if isinstance(v[k], str):
+                        v[k] = fix(v[k])
+                    else:
+                        walk(v[k])
+            elif isinstance(v, list):
+                for i, x in enumerate(v):
+                    if isinstance(x, str):
+                        v[i] = fix(x)
+                    else:
+                        walk(x)
+        for key in ("intro", "metrics", "sections", "supplements"):
+            walk(doc.get(key))
 
 
 def build_bundle(documents, companies, countries, checks, coverage, example, committees):
@@ -111,15 +168,17 @@ def build_bundle(documents, companies, countries, checks, coverage, example, com
             page.update(name=c["name"], country=c["country"], currency=c["currency"])
         else:
             page.update(name="Overview", country="", currency="")
-            page["metrics"] = [
-                dict(label="Company workbooks", value=str(len(companies)), detail="Included in this run"),
-                dict(label="Country pages", value=str(len(countries)), detail=" · ".join(c["name"] for c in countries)),
-                dict(label="Group positions", value=str(sum(len(c["positions"]) for c in companies)), detail="Loans and deposits recorded")]
+            page["metrics"] = []          # D-179: no header cards on the overview
         report["documents"].append(page)
     from workbook_input_checks import check_workbooks
     inputs = [c["path"] for c in companies] + list(committees["files"].values())
     report["input_issues"] = check_workbooks(inputs, report["dataset"])
     report["missing"] = annotate_missing(report["documents"], companies, committees)
+    # D-189: full legal name at the first mention on a page, the short name in brackets, then the short name
+    short_names(report["documents"], [c["name"] for c in companies])
+    # D-186: markers for missing information students must correct (shown in the draft version only)
+    from markers import mark_documents
+    mark_documents(report["documents"], companies)
     return report
 
 
@@ -132,9 +191,6 @@ def export_web(directory, bundle, companies):
     payload = save_report_files(directory, bundle)
     (directory / "report-data.js").write_text("window.FILABY_REPORT = " + payload + ";\n", encoding="utf-8")
     (directory / "checker-data.js").write_text("window.FILABY_CHECKER = null;\n", encoding="utf-8")
-    if bundle["dataset"] == "example":
-        example = next(c for c in companies if c["name"] == "Example S.A.")
-        shutil.copyfile(example["path"], directory / "FiLaby_fixture_ExampleSA_corrected.xlsx")
 
 
 def save_report_files(directory, bundle, *, font_directory=None):
@@ -146,8 +202,18 @@ def save_report_files(directory, bundle, *, font_directory=None):
         identifier = document["id"]
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", identifier):
             raise ValueError(f"Invalid report identifier: {identifier!r}")
-        document["pdf"] = f"pdf/{identifier}.pdf"
-        write_report_pdf(document, pdf_folder / f"{identifier}.pdf", font_directory=font_directory)
+        # D-186: the example is published as is; teams get a draft (markers and notes) and a published version
+        if bundle.get("dataset") == "example":
+            document["pdf"] = f"pdf/{identifier}.pdf"
+            write_report_pdf(document, pdf_folder / f"{identifier}.pdf", font_directory=font_directory,
+                             publication=True)
+        else:
+            document["pdf"] = f"pdf/{identifier}.pdf"
+            document["pdf_publication"] = f"pdf/{identifier}-publication.pdf"
+            write_report_pdf(document, pdf_folder / f"{identifier}.pdf", font_directory=font_directory,
+                             publication=False)
+            write_report_pdf(document, pdf_folder / f"{identifier}-publication.pdf", font_directory=font_directory,
+                             publication=True)
     payload = json.dumps(bundle, ensure_ascii=False, allow_nan=False, default=str)
     (directory / "report.json").write_text(payload, encoding="utf-8")
     return payload

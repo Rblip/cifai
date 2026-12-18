@@ -10,11 +10,15 @@ Generated files (never edit them by hand):
     filaby/pdf/*.pdf          one PDF per report of the Spain example
 
 The build is deterministic: fixed ZIP timestamps, sorted entries, and ReportLab's invariant mode
-(no creation date or random document ID in the PDFs). Running it twice gives identical bytes.
+(no creation date or random document ID in the PDFs). The check compares the ZIP's files and the
+PDFs' decompressed contents, not their compressed bytes, which differ between zlib builds.
 """
 import argparse
 import filecmp
 import json
+import base64
+import re
+import zlib
 import shutil
 import sys
 import tempfile
@@ -41,6 +45,11 @@ def engine_files(engine=ENGINE):
         if len(rel.parts) > 1 and top not in ("engine-fonts", "engine-schema"):
             continue
         files.append((rel.as_posix(), path))
+    # Also include assets/filaby-charts.css for chart_html.style_tokens()
+    site = engine.parent
+    assets_css = site / "assets" / "filaby-charts.css"
+    if assets_css.exists():
+        files.append(("assets/filaby-charts.css", assets_css))
     return files
 
 
@@ -69,11 +78,11 @@ def build_example(out_dir, engine=ENGINE, workbooks=WORKBOOKS):
         out_dir.mkdir(parents=True, exist_ok=True)
         payload = save_report_files(out_dir, bundle, font_directory=engine / "engine-fonts")
         (out_dir / "report.json").unlink()
-        (out_dir / "report-data.js").write_text("window.FILABY_REPORT = " + payload + ";\n", encoding="utf-8")
+        (out_dir / "report-data.js").write_text("window.FILABY_REPORT = " + payload + ";\n", encoding="utf-8", newline="\n")
         findings = check_workbooks(paths, "example")
         (out_dir / "checker-data.js").write_text(
             "window.FILABY_CHECKER = " + json.dumps(findings, ensure_ascii=False, allow_nan=False) + ";\n",
-            encoding="utf-8")
+            encoding="utf-8", newline="\n")
     finally:
         sys.path.remove(str(engine))
 
@@ -85,16 +94,37 @@ def build_all(site_dir):
     build_example(site_dir)
 
 
+def pdf_content(data):
+    """The decompressed content of every stream in a PDF, in order.
+
+    Compressed bytes differ between zlib builds (Linux, macOS), and object offsets follow from them,
+    so two PDFs with the same pages can differ byte for byte. Their stream contents do not.
+    """
+    out = []
+    for m in re.finditer(rb"stream\r?\n(.*?)endstream", data, re.S):
+        raw = m.group(1).strip()
+        if raw.endswith(b"~>"):                      # ASCII85, then Flate
+            try:
+                raw = base64.a85decode(raw[:-2].replace(b"\n", b"").replace(b"\r", b""))
+            except ValueError:
+                pass
+        try:
+            out.append(zlib.decompressobj().decompress(raw))
+        except zlib.error:
+            out.append(raw)
+    return out
+
+
 def differences(built, site=SITE):
     """List the generated files in the site that differ from a fresh build in `built`."""
     out = []
-    a, b = zipfile.ZipFile(built / "engine.zip"), zipfile.ZipFile(site / "engine.zip")
-    names_a, names_b = set(a.namelist()), set(b.namelist())
-    for n in sorted(names_a ^ names_b):
-        out.append(f"engine.zip: {n} only in {'the fresh build' if n in names_a else 'the committed zip'}")
-    for n in sorted(names_a & names_b):
-        if a.read(n) != b.read(n):
-            out.append(f"engine.zip: {n} differs from filaby/engine/{n}")
+    with zipfile.ZipFile(built / "engine.zip") as a, zipfile.ZipFile(site / "engine.zip") as b:
+        names_a, names_b = set(a.namelist()), set(b.namelist())
+        for n in sorted(names_a ^ names_b):
+            out.append(f"engine.zip: {n} only in {'the fresh build' if n in names_a else 'the committed zip'}")
+        for n in sorted(names_a & names_b):
+            if a.read(n) != b.read(n):
+                out.append(f"engine.zip: {n} differs from filaby/engine/{n}")
     for name in ("report-data.js", "checker-data.js"):
         if not filecmp.cmp(built / name, site / name, shallow=False):
             out.append(f"{name} differs from a fresh build")
@@ -103,7 +133,7 @@ def differences(built, site=SITE):
     for n in sorted(fresh ^ committed):
         out.append(f"pdf/{n} only in {'the fresh build' if n in fresh else 'the committed site'}")
     for n in sorted(fresh & committed):
-        if not filecmp.cmp(built / "pdf" / n, site / "pdf" / n, shallow=False):
+        if pdf_content((built / "pdf" / n).read_bytes()) != pdf_content((site / "pdf" / n).read_bytes()):
             out.append(f"pdf/{n} differs from a fresh build")
     return out
 

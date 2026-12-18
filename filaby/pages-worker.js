@@ -81,10 +81,19 @@ self.onmessage = async ({data}) => {
       const bytes = python.FS.readFile(out + "/pdf/" + doc.id + ".pdf");
       pdfs[doc.id] = bytes;
       transfers.push(bytes.buffer);
+      if (doc.pdf_publication) {
+        const published = python.FS.readFile(out + "/pdf/" + doc.id + "-publication.pdf");
+        pdfs[doc.id + "-publication"] = published;
+        transfers.push(published.buffer);
+      }
     }
     self.postMessage({id, report, checker, pdfs}, transfers);
   } catch (error) {
-    const message = String(error.message || error).trim().split("\n").filter(Boolean).pop();
+    // A batch can have one validation message per workbook. Keep all of
+    // those messages together and omit Python's traceback.
+    const text = String(error.message || error).trim();
+    const validation = text.match(/^ValueError:\s*([\s\S]*)/m);
+    const message = validation ? validation[1] : text.split("\n").pop();
     self.postMessage({id, error:message.replace(/^(?:ValueError|TypeError|OSError):\s*/, "")});
   } finally {
     for (const input of inputs) input.destroy();
