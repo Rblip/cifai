@@ -266,8 +266,10 @@ def company_document(c, statement=None):
     
     # D-153: Add total rows and "of which L1" rows
     # Section 1 rows: total + of-which only with more than one position; single positions are listed individually
-    all_loans = [p for p in c["positions"] if p["direction"] == "loan"]
-    all_deposits = [p for p in c["positions"] if p["direction"] == "deposit"]
+    # Only year-end positions receive labels. Keep earlier flows in the accounts,
+    # but never look up a label for a repaid or unconfirmed balance.
+    all_loans = [p for p in main + smaller if p["direction"] == "loan"]
+    all_deposits = [p for p in main + smaller if p["direction"] == "deposit"]
     loans = [p for p in main if p["direction"] == "loan"]
     deposits = [p for p in main if p["direction"] == "deposit"]
     
@@ -372,7 +374,6 @@ def company_document(c, statement=None):
         [str(year), "Per share", f"Per {cur} 1 of earnings", "Basis"], assessment, [40, 13, 14, 33])],
         notes=a_notes)]
 
-    all_loans = [p for p in c["positions"] if p["direction"] == "loan"]
     loans = [p for p in all_loans if p.get("is_c1")]
     non_c1_loan_labels = [labels[p["id"]] for p in all_loans if not p.get("is_c1")]
     stake_rows, assumptions = [], []

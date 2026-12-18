@@ -293,17 +293,24 @@ def read_company(path, *, publication=False):
     positions = {}
     terms = {(r[0], r[1]): dict(citation(r[7], r[8], r[9], r[10], r[12]), row=i)
              for i, r in enumerate(sheets["Terms"][5:], 6) if r[0]}
-    pairs = set()
-    for r in sheets["Positions"][5:]:
+    pairs = {}
+    for row_number, r in enumerate(sheets["Positions"][5:], 6):
         pid, lender, cp_country, direction = r[:4]
         if not lender and not direction and not cp_country:
             continue
         if not lender or direction not in ("owed to the group", "owed by the group"):
             raise ValueError(f"{name}: incomplete counterparty or direction for {pid}.")
-        pair = (str(lender).strip().casefold(), direction, cp_country)
-        if pid in positions or pair in pairs:
-            raise ValueError(f"{name}: duplicate position ID or counterparty and direction for {pid}.")
-        pairs.add(pair)
+        pair = (str(lender).strip().casefold(), direction, str(cp_country or "").strip().upper())
+        if pid in positions:
+            raise ValueError(f"{name}: duplicate position ID {pid} in Positions!A{row_number}.")
+        # Section 4 uses one position per counterparty and direction. The
+        # workbook alone cannot tell us whether repeated balances overlap.
+        location = f"Positions!B{row_number}:D{row_number} ({pid})"
+        if pair in pairs:
+            raise ValueError(f"{name}: {location} repeats the counterparty, country and direction "
+                             f"in {pairs[pair]}. Check for overlap and report each balance and "
+                             "interest amount once under one position.")
+        pairs[pair] = location
         loan = direction == "owed to the group"
         bal = {y: val("pos_end", y, pid) for y in YEARS}
         for year,value in bal.items():
@@ -570,7 +577,8 @@ def tax_positions(c, c1_name, c1_country, c1_owner, selected):
                                 num(selected.get(("cp_particip", "C1", 2025), {}).get("value")) is None)
     register = {r["doc_id"]: r for r in c["sources"]}
     funding_documents = [register.get(r.get("doc_id"), {}) for r in c1_rows]
-    loan_positions = [p for p in c["positions"] if p["direction"] == "loan"]
+    loan_positions = [p for p in c["positions"] if p["direction"] == "loan"
+                      and p["balance"].get(2025) not in (0, None)]
     
     # D-152 and D-155 c: C1 identification logic
     # 1. First try to find a loan that matches the C1 name (and country if provided) from Entities
@@ -630,6 +638,36 @@ def tax_positions(c, c1_name, c1_country, c1_owner, selected):
         raise ValueError(f"{c['name']}: C1 matches multiple positions; verify its country and name.")
     if loan_positions and not c1_matches:
         c["warnings"].append("C1 does not match a loan in Positions; lender account figures cannot be assigned.")
+    # A fallback selects a loan, not the accounts or ownership of its lender.
+    # An unambiguous issuer match can still establish whose accounts these are
+    # when the lender name in Entities was missing (D-155).
+    if c1_position:
+        # Section 3.1 also permits a named head of the lender's tax group.
+        # A note about the borrower alone cannot establish that relationship.
+        note = next((str(e.get("note") or "") for e in c["entities"].values() if e["row"] == 10), "")
+        def supports_lender(doc):
+            issuer = str(doc.get("issuer") or "").strip()
+            if not issuer or doc.get("type") not in ("FS", "CPA"):
+                return False
+            if same_name(issuer, c1_position["name"]):
+                return True
+            return not fallback_used and re.search(
+                r"(?:tax group headed by|head of (?:the )?tax group[: ]+)\s*" + re.escape(issuer) + r"(?=$|[\s,;.])",
+                note, re.I)
+
+        used_docs = [d for r, d in zip(c1_rows, funding_documents) if num(r.get("value")) is not None]
+        issuer_match = all(supports_lender(d) for d in used_docs)
+        if fallback_used:
+            c1_owner = None
+        if has_c1_values and (not issuer_match or (fallback_used and c1_country and
+                                                   not same_name(c1_country, c1_position["country"]))):
+            c["warnings"].append(
+                f"{c1_position['id']}: C1 accounts cannot be attributed to the selected lender. "
+                "Check Entities!B10:B12, Positions and the issuers in Sources.")
+            has_accounts = has_c1_values = False
+            c1_position["account_conflict"] = True
+            for key in ("theta", "tauL", "tauR", "rL", "rB"):
+                param[key] = None
     for p in c["positions"]:
         p.update(is_c1=p["id"] in c1_matches,
                  lender_tax=None, break_even=None, outcome="unknown", lender_tax_basis=None,
@@ -841,29 +879,11 @@ def compare_results(c, rows):
     r["D3"] = divide(now["C"], now["EBITDA"])
     if loans or deposits:
         # D-155: D4 = (1 − τ*) × 1% × average of (loans + deposits) over 2024 and 2025
-        loan_2025 = now.get("S")
-        loan_2024 = prev.get("S")
-        deposit_2025 = now.get("C")
-        deposit_2024 = prev.get("C")
-        
-        def avg_loans_deposits_2025():
-            values = []
-            if loan_2025 is not None:
-                values.append(loan_2025)
-            if deposit_2025 is not None:
-                values.append(deposit_2025)
-            return total(values) if values else None
-        
-        def avg_loans_deposits_2024():
-            values = []
-            if loan_2024 is not None:
-                values.append(loan_2024)
-            if deposit_2024 is not None:
-                values.append(deposit_2024)
-            return total(values) if values else None
-        
-        total_2025 = avg_loans_deposits_2025()
-        total_2024 = avg_loans_deposits_2024()
+        # A direction with no positions contributes nothing. If a position
+        # exists, both annual balances must be known, including an explicit zero.
+        directions = [symbol for symbol, items in (("S", loans), ("C", deposits)) if items]
+        total_2025 = total(now.get(k) for k in directions)
+        total_2024 = total(prev.get(k) for k in directions)
         
         if total_2025 is not None and total_2024 is not None:
             r["D4"] = scenarios(lambda t,b1,b2:(1-t)*0.01*(b1+b2)/2, tax, total_2025, total_2024)
@@ -879,6 +899,10 @@ def compare_results(c, rows):
     for row in rows:
         code, team = row[0], row[5]
         value = r[code]
+        # v0.61 stores these three answers as percentages or percentage
+        # points. The engine and the v0.62 template use decimal fractions.
+        if c["version"] == "0.61" and code in ("A5", "B9", "D2") and num(team) is not None:
+            team /= 100
         if row[4] == "no":
             status = "not applicable"
         elif value is None:

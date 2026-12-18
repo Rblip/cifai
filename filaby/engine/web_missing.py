@@ -18,6 +18,8 @@ import re
 from openpyxl import load_workbook
 from openpyxl.utils.cell import coordinate_to_tuple, range_boundaries
 
+from country import country_not_disclosed
+
 
 LABELS = {
     "old_template": "No dedicated field in submitted version",
@@ -186,12 +188,9 @@ class WorkbookInputs:
 
         # A literal country cell may be blank while the team's adjacent position
         # note explicitly records that the report does not disclose the country.
-        position_note = str(pos.get("note", "")).casefold()
         identity_search = sheet == "Positions" and (
             (field in ("name","counterparty") and re.search(r"not (?:named|disclosed)|nicht offengelegt",str(raw),re.I)) or
-            (field in ("country","counterparty_country") and not present(raw) and
-             re.search(r"countr(?:y|ies) (?:not (?:given|stated|disclosed|reported)|(?:is|are) not (?:given|stated|disclosed|reported))",
-                       position_note)))
+            (field in ("country","counterparty_country") and not present(raw) and country_not_disclosed(pos)))
         if explicit in ("not_applicable","method"):
             category=explicit
         elif present(used) and not recorded_missing(used) and explicit != "conflict":
@@ -274,7 +273,7 @@ def committee_tables(committees):
 
 def committee_ref(cause, committees, indexes, tables):
     """Locate the control total, access attempt or legal venue in its actual form."""
-    from country import firm_match
+    from country import access_firm_match, firm_match
     ref = dict(cause)
     sheet,field = ref["sheet"],ref.get("field","")
     name = ref.get("company","")
@@ -292,7 +291,7 @@ def committee_ref(cause, committees, indexes, tables):
             if not first or first>len(rows):
                 continue
             candidates = [(i,r) for i,r in enumerate(rows[first-1:],first) if r and present(r[0])]
-            matched = firm_match(name, set(str(r[0]) for _,r in candidates)) if candidates else None
+            matched = access_firm_match(name, set(str(r[0]) for _,r in candidates)) if candidates else None
             company_rows = [(i,r) for i,r in candidates if str(r[0])==matched]
             if company_rows:
                 for i,r in company_rows:

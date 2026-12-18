@@ -89,7 +89,11 @@ self.onmessage = async ({data}) => {
     }
     self.postMessage({id, report, checker, pdfs}, transfers);
   } catch (error) {
-    const message = String(error.message || error).trim().split("\n").filter(Boolean).pop();
+    // A batch can have one validation message per workbook. Keep all of
+    // those messages together and omit Python's traceback.
+    const text = String(error.message || error).trim();
+    const validation = text.match(/^ValueError:\s*([\s\S]*)/m);
+    const message = validation ? validation[1] : text.split("\n").pop();
     self.postMessage({id, error:message.replace(/^(?:ValueError|TypeError|OSError):\s*/, "")});
   } finally {
     for (const input of inputs) input.destroy();

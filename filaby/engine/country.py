@@ -247,6 +247,12 @@ def _term(position, key):
     return "stated"
 
 
+def country_not_disclosed(position):
+    """Positions column I can explicitly explain a blank country in column C."""
+    note = text(position.get("note")).casefold()
+    return bool(re.search(r"countr(?:y|ies) (?:(?:is|are) )?not (?:given|stated|disclosed|reported)\b", note))
+
+
 def _disclosures(company, position):
     """The unit counted is a company, group counterparty and direction."""
     p = position
@@ -265,7 +271,7 @@ def _disclosures(company, position):
         interest = "missing"
     early = [_term(p, k) for k in ("ending_early", "sale")]
     out = {"name": "stated" if p.get("named") else "not found",
-           "country": "stated" if code(p.get("country")) else "missing",
+           "country": "stated" if code(p.get("country")) else "not found" if country_not_disclosed(p) else "missing",
            "amount": "stated" if all(number(x) is not None for x in annual_amounts)
                      else "partly" if any(number(x) is not None for x in annual_amounts) else "missing",
            "interest": interest, "rate": _term(p, "rate"), "maturity": _term(p, "maturity"),
@@ -379,6 +385,7 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
     movements, tax_paid, ratios, hedge_notes, share_excluded = [], [], {}, [], []
     # D-163: Track domestic loans for the note
     domestic_loans = {"firms": set(), "owed": [], "tax_saving": []}
+    unstated_loans = {"firms": set(), "home": []}
     for c in companies:
         factor = fx(c, 2025)
         prior_factor = fx(c, 2024)
@@ -387,6 +394,7 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
         ids, pairs = set(), set()
         company_effects = {direction: {side: [] for side in ("home", "abroad", "interest")} for direction in effects}
         company_bands = {band: [] for band in amounts}
+        unstated_home = []
         # An empty register does not establish that the firm had no group loans
         # or deposits. Keep both scopes unknown without inventing a position.
         if not c["positions"]:
@@ -403,11 +411,15 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
                 raise ValueError(f"{c['name']}: duplicate position ID or counterparty and direction at {p['id']}")
             ids.add(p["id"])
             pairs.add(pair)
+            end = number(p["balance"].get(2025))
+            if end == 0:
+                # Section 4 counts positions outstanding at year end. Retain
+                # the original company history for D4 and the change in debt.
+                continue
             fields = _disclosures(c, p)
             for field, disclosure in fields.items():
                 coverage[direction].setdefault(field, Counter())[disclosure] += 1
             all_positions.append((c, p, fields))
-            end = number(p["balance"].get(2025))
             if direction == "loan":
                 # D-152: Only include tested loans (C1 positions) in break-even stake test shares
                 if p.get("is_c1"):
@@ -417,6 +429,15 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
                     company_bands[band].append(None if end is None else end * factor)
                 # Non-C1 loans are not tested and don't contribute to the shares
             scope_gaps = cross_border_scope_gaps(p, home)
+            # D-157: a loan booked at home with no stated lender country has
+            # its own block. It cannot change the confirmed foreign total.
+            if direction == "loan" and scope_gaps == ["country"]:
+                unstated_loans["firms"].add(c["name"])
+                unstated_home.append(scaled(p.get("home_tax_reduction"), -factor))
+                zero_contributions["loan"]["interest"].append(
+                    dict(company=c["name"], position=p["id"], fields=scope_gaps))
+                exclusions["counterparty country missing"] += 1
+                continue
             if scope_gaps:
                 record = dict(company=c["name"], position=p["id"], fields=scope_gaps)
                 for side in zero_contributions[direction]:
@@ -443,10 +464,9 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
                 exclusions["counterparty country missing" if not cp else "booking country unclear"] += 1
                 continue
             e = company_effects[direction]
-            # D-152: Only C1 loan positions are counted for tax effects
-            # D-160: Only positions that exist at the end of 2025 are listed
-            is_tested = direction == "loan" and p.get("is_c1") or direction == "deposit"
-            if is_tested and end is not None and end != 0:
+            # The tax base covers all companies with positions abroad, even
+            # when a second loan is outside the lender test.
+            if end is not None and end != 0:
                 effects[direction]["countries"].add(cp)
                 effects[direction]["firms"].add(c["name"])
             interest, adjusted, adjustment_note = _tax_interest(c, p)
@@ -456,30 +476,27 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
             if interest is None:
                 zero_contributions[direction]["interest"].append(dict(company=c["name"], position=p["id"], fields=["interest"]))
             if direction == "loan":
-                # D-152: Only C1 positions contribute to tax effects
+                # Sections 4 and 8.2: home relief covers every qualifying loan.
+                # Only C1 contributes to the separately defined foreign tax.
+                home_rate, foreign_rate = c.get("tax_rate"), p.get("lender_tax")
+                home_tax = _interest_tax(home_rate, interest)
+                if not adjusted and "home_tax_reduction" in p:
+                    recorded = p["home_tax_reduction"]
+                    if recorded is not None or home_tax != (0, 0):
+                        home_tax = recorded
+                e["home"].append(scaled(home_tax, -factor))
+                home_field, foreign_field = "deduction", "funding"
                 if p.get("is_c1"):
-                    home_rate, foreign_rate = c.get("tax_rate"), p.get("lender_tax")
-                    home_tax = _interest_tax(home_rate, interest)
-                    if not adjusted and "home_tax_reduction" in p:
-                        recorded = p["home_tax_reduction"]
-                        if recorded is not None or home_tax != (0, 0):
-                            home_tax = recorded
                     foreign_tax = _interest_tax(foreign_rate, interest)
-                    e["home"].append(scaled(home_tax, -factor))
                     e["abroad"].append(scaled(foreign_tax, factor))
-                    home_field, foreign_field = "deduction", "funding"
-                else:
-                    # Non-C1 loans: add None entries to maintain structure
-                    e["home"].append(None)
-                    e["abroad"].append(None)
-                    home_rate, foreign_rate = None, None
-                    home_field, foreign_field = "deduction", "funding"
             else:
                 home_rate, foreign_rate = c["shared"].get("tau_B"), p.get("country_rate")
                 e["home"].append(scaled(_interest_tax(home_rate, interest), factor))
                 e["abroad"].append(scaled(_interest_tax(foreign_rate, interest), -factor))
                 home_field, foreign_field = "tau_B", "country_rate"
             for side, rate, field in (("home", home_rate, home_field), ("abroad", foreign_rate, foreign_field)):
+                if side == "abroad" and direction == "loan" and not p.get("is_c1"):
+                    continue
                 if e[side][-1] is None:
                     fields = (["interest"] if interest is None else []) + ([field] if interval(rate) is None else [])
                     zero_contributions[direction][side].append(dict(company=c["name"], position=p["id"], fields=fields or [field]))
@@ -487,7 +504,14 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
         # Calculate a complete company contribution first, separately for interest,
         # home tax and foreign tax. A domestic-only company has no eligible
         # contribution and cannot turn another company's unknown value into zero.
+        if unstated_home:
+            value = None if None in unstated_home else add_ranges(unstated_home)
+            unstated_loans["home"].append(value)
         for direction, sides in company_effects.items():
+            # Keep paired country totals aligned when C1 is domestic but a
+            # different loan is foreign. No foreign C1 tax is then established.
+            if direction == "loan" and sides["home"] and not sides["abroad"]:
+                sides["abroad"].append(None)
             for side, positions in sides.items():
                 if not positions:
                     continue
@@ -542,11 +566,19 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
     loan_balance = total(amounts.values())
     shares = {key: ratio(v, loan_balance) for key, v in amounts.items()}
     # D-152: Calculate tested share (C1 loans / all loans)
-    all_loan_balance = total(number(p["balance"].get(2025)) * fx(c, 2025) for c, p, _ in all_positions if p["direction"] == "loan")
-    tested_share = ratio(loan_balance, all_loan_balance) if all_loan_balance > 0 else None
+    all_loan_balance = _complete_sum(
+        number(p["balance"].get(2025)) * fx(c, 2025) if number(p["balance"].get(2025)) is not None else None
+        for c, p, _ in all_positions if p["direction"] == "loan")
+    tested_share = ratio(loan_balance, all_loan_balance)
     for e in effects.values():
         e["interest"] = total(e["interest"])
         e["countries"], e["firms"] = sorted(e["countries"]), sorted(e["firms"])
+    unstated_loans["firms"] = sorted(unstated_loans["firms"])
+    unstated_loans["home"] = add_ranges(unstated_loans["home"])
+    # D-170: each block counts its own borrowers or depositors once, in
+    # country currency. One missing tax amount makes that base incomplete.
+    for block in [*effects.values(), unstated_loans]:
+        block["tax_base"] = _complete_sum(t for c, t in zip(companies, tax_paid) if c["name"] in block["firms"])
     for e in [*effects.values(), *comparable.values()]:
         # Each pair belongs to one company. Never construct a net from the
         # home tax of one company and the foreign tax of a different company.
@@ -568,7 +600,7 @@ def build_country(companies, committees, fx_rates=None, country_currency=None):
            "ratios": ratios, "movements": movements, "loan_increase": loan_change,
            "loan_increase_to_ebitda": ratio(loan_change, borrower_ebitda),
            "coverage": coverage, "all_positions": all_positions, "exclusions": exclusions, "interest_notes": hedge_notes,
-           "domestic_loans": domestic_loans,
+           "domestic_loans": domestic_loans, "unstated_loans": unstated_loans,
            # Deposits with group counterparties abroad, year-end 2025, in the country's currency
            # (not known if any balance is missing: no partial total shown as complete)
            "deposit_abroad_balance": _complete_sum(number(p["balance"].get(2025)) * fx(c, 2025)
@@ -652,20 +684,68 @@ def _publication_id(company, position):
     return prefix + str(next(i for i, p in enumerate(same, 1) if p["id"] == position["id"]))
 
 
+def access_firm_match(name, candidates):
+    """Some logs append a parent in parentheses to the assessed company's name."""
+    match = firm_match(name, candidates)
+    if match is not None:
+        return match
+    aliases = [key for key in candidates if "(" in key and
+               firm_match(name, {re.sub(r"\s*\([^()]*\)\s*$", "", key)})]
+    return aliases[0] if len(aliases) == 1 else None
+
+
+def _access_route(value):
+    """Use only the access categories. A URL may contain a private path or query."""
+    category = text(value).casefold().split(":", 1)[0].strip()
+    if category in ("website", "company website", "register", "registry", "registration"):
+        return category
+    if category in ("http", "https") or category.startswith("www."):
+        return "website"
+    return "not known" if category else "route not entered"
+
+
+def _publication_fields(company, attempts):
+    # Column G is a private working note. Reconstruct the two report fields
+    # only from labelled entries that match known issuers and access categories.
+    # Never copy unmatched prose, personal contacts or arbitrary URLs.
+    issuers = [company.get("parent"), company["name"]]
+    issuers.extend(s.get("issuer") for s in company.get("sources", []) if s.get("type") == "GRP")
+    notes = [a["publisher_venue"] for a in attempts if a.get("publisher_venue")]
+    if not notes:
+        return "Unrecorded"
+    publishers, places = set(), set()
+    for note in notes:
+        for field in re.split(r"[;|\n]", note):
+            parts = re.split(r"[:=]", field, maxsplit=1)
+            if len(parts) != 2 or not parts[1].strip():
+                continue
+            key, value = parts
+            if key.strip().casefold() == "publisher":
+                publishers.update(s for s in issuers if s and words(s) == words(value))
+            elif key.strip().casefold() in ("where", "venue", "location"):
+                places.add(_access_route(value))
+    return ("publisher: " + (", ".join(sorted(publishers)) or "not known") +
+            "; where: " + (", ".join(sorted(places)) or "not known"))
+
+
 def _access_rows(country, committees):
     rows = []
     for company in country["companies"]:
         firm = company["name"]
         committee_names = set(r["firm"] for r in committees["access"] if r["firm"])
-        match = firm_match(firm, committee_names)
+        match = access_firm_match(firm, committee_names)
         attempts = [r for r in committees["access"] if r["firm"] == match]
-        summary = Counter((r["route"] or "route not entered", r["result"] or "result not entered") for r in attempts)
+        summary = Counter()
+        for attempt in attempts:
+            result = text(attempt["result"]).casefold()
+            if result not in ("worked", "blocked", "not found", "not yet due", "not available", "not published"):
+                result = "not known" if result else "result not entered"
+            summary[_access_route(attempt["route"]), result] += 1
         results = ", ".join(f"{route}: {result} ({count})" for (route, result), count in sorted(summary.items()))
         rule = committees["publication"].get(code(company.get("parent_country"))) or "Unrecorded"
         # Column G records the publisher and where the report was actually found.
         # Keep it separate from the legal requirement and from unsuccessful attempts.
-        notes = list(dict.fromkeys(r["publisher_venue"] for r in attempts if r.get("publisher_venue")))
-        rows.append([company.get("parent") or "not entered", firm, rule, "; ".join(notes) or "Unrecorded",
+        rows.append([company.get("parent") or "not entered", firm, rule, _publication_fields(company, attempts),
                      results or "No attempt recorded"])
     return rows
 

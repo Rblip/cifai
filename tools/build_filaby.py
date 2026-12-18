@@ -78,11 +78,11 @@ def build_example(out_dir, engine=ENGINE, workbooks=WORKBOOKS):
         out_dir.mkdir(parents=True, exist_ok=True)
         payload = save_report_files(out_dir, bundle, font_directory=engine / "engine-fonts")
         (out_dir / "report.json").unlink()
-        (out_dir / "report-data.js").write_text("window.FILABY_REPORT = " + payload + ";\n", encoding="utf-8")
+        (out_dir / "report-data.js").write_text("window.FILABY_REPORT = " + payload + ";\n", encoding="utf-8", newline="\n")
         findings = check_workbooks(paths, "example")
         (out_dir / "checker-data.js").write_text(
             "window.FILABY_CHECKER = " + json.dumps(findings, ensure_ascii=False, allow_nan=False) + ";\n",
-            encoding="utf-8")
+            encoding="utf-8", newline="\n")
     finally:
         sys.path.remove(str(engine))
 
@@ -118,13 +118,13 @@ def pdf_content(data):
 def differences(built, site=SITE):
     """List the generated files in the site that differ from a fresh build in `built`."""
     out = []
-    a, b = zipfile.ZipFile(built / "engine.zip"), zipfile.ZipFile(site / "engine.zip")
-    names_a, names_b = set(a.namelist()), set(b.namelist())
-    for n in sorted(names_a ^ names_b):
-        out.append(f"engine.zip: {n} only in {'the fresh build' if n in names_a else 'the committed zip'}")
-    for n in sorted(names_a & names_b):
-        if a.read(n) != b.read(n):
-            out.append(f"engine.zip: {n} differs from filaby/engine/{n}")
+    with zipfile.ZipFile(built / "engine.zip") as a, zipfile.ZipFile(site / "engine.zip") as b:
+        names_a, names_b = set(a.namelist()), set(b.namelist())
+        for n in sorted(names_a ^ names_b):
+            out.append(f"engine.zip: {n} only in {'the fresh build' if n in names_a else 'the committed zip'}")
+        for n in sorted(names_a & names_b):
+            if a.read(n) != b.read(n):
+                out.append(f"engine.zip: {n} differs from filaby/engine/{n}")
     for name in ("report-data.js", "checker-data.js"):
         if not filecmp.cmp(built / name, site / name, shallow=False):
             out.append(f"{name} differs from a fresh build")

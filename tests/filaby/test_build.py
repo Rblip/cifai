@@ -22,9 +22,10 @@ def test_engine_zip_matches_source():
     with tempfile.TemporaryDirectory() as tmp:
         fresh = Path(tmp) / "engine.zip"
         build_filaby.build_engine_zip(fresh)
-        a, b = zipfile.ZipFile(fresh), zipfile.ZipFile(SITE / "engine.zip")
-        assert sorted(a.namelist()) == sorted(b.namelist())
-        assert [n for n in a.namelist() if a.read(n) != b.read(n)] == []
+        # Windows requires both handles to close before TemporaryDirectory exits.
+        with zipfile.ZipFile(fresh) as a, zipfile.ZipFile(SITE / "engine.zip") as b:
+            assert sorted(a.namelist()) == sorted(b.namelist())
+            assert [n for n in a.namelist() if a.read(n) != b.read(n)] == []
 
 
 def test_engine_zip_has_schema_and_fonts():

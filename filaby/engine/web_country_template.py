@@ -11,7 +11,7 @@ from collections import Counter
 import re
 
 from country import (COUNTRIES, TAX_PERCENT_LABEL, _booking, _net_for_print, _publication_id, _tax_interest, code,
-                     cross_border_scope_gaps, disclosure_text, interval, scaled, span, table)
+                     cross_border_scope_gaps, disclosure_text, interval, scaled, span, table, tax_percent)
 from company_document import fmt as format_amount
 from web_reference_layout import report_layout
 from chart_html import build_html
@@ -272,12 +272,7 @@ def effect_cell(d, direction, side, percentage=False, whole=False):
     source = d["comparable_effects" if percentage else "effects"][direction]
     value = _net_for_print(source) if side == "net" else source[side]
     if percentage:
-        # D-170: For percentages, use the tax base of the companies concerned
-        # For loans: borrowers (companies with loan positions)
-        # For deposits: depositors (companies with deposit positions)
-        firms = set(d["effects"][direction]["firms"])  # Ensure it's a set
-        # Calculate the sum of tax_paid for these firms
-        tax_base = sum(c.get("tax_paid", 0) or 0 for c in d["companies"] if c["name"] in firms)
+        tax_base = d["effects"][direction]["tax_base"]
         if tax_base and tax_base > 0:
             # Special case for net percentage: show as range, not midpoint
             factor = 100 / tax_base
@@ -307,20 +302,19 @@ def effect_cell(d, direction, side, percentage=False, whole=False):
             else:
                 rendered = span(value, factor, 0 if whole else 1, "%", signed=True)
         else:
-            rendered = "not known"
+            firms = d["effects"][direction]["firms"]
+            refs = [r for r in tax_base_refs(d) if r["company"] in firms]
+            if not refs:
+                refs = [ref(c, "Tax paid", "tax_home", year=2025, cell="F6", category="method")
+                        for c in d["companies"] if c["name"] in firms]
+            return detail("n.a.", "A percentage requires current income tax for every company in this block "
+                          "and a positive sum of those amounts.", refs)
     else:
         rendered = span(value, .001, signed=True)
     sides = (side,) if side!="net" or "net" in d["zero_contributions"][direction] else ("home","abroad")
     assumed,refs,items = contribution_gaps(d,direction,sides,percentage)
     if rendered=="not known":
-        denominator_missing = percentage and (d["tax_paid"] is None or d["tax_paid"]<=0)
-        if denominator_missing:
-            refs.extend(tax_base_refs(d))
-            if not refs:
-                refs = [ref(c,"Tax paid","tax_home",year=2025,category="method") for c in d["companies"]]
-            qualifier = "No positive tax denominator"
-            reason = "This percentage requires a positive total of reported domestic current income tax for its matched companies."
-        elif side=="net":
+        if side=="net":
             qualifier = "No complete net amount available"
             reason = "No company supplies both a supported home tax amount and a supported tax amount abroad for this net effect."
         else:
@@ -371,112 +365,34 @@ def location_cell(d, direction):
 
 
 def tax_table(d, loan_amounts):
+    # Section 8.2 keeps the loans of unknown origin between the foreign
+    # loans and deposits. Only the foreign blocks have a net effect.
     rows = []
-    # D-157: Check for loans whose country is not stated
-    unknown_loans = [(c,p) for c,p,_ in entries(d,"loan") if not code(p.get("country"))
-                     and _booking(p,d["country"]) == d["country"]]
-    has_unknown_loans = len(unknown_loans) > 0
-    loan_countries = d["effects"]["loan"]["countries"]
-    has_abroad_loans = len(loan_countries) > 0
-    deposit_countries = d["effects"]["deposit"]["countries"]
-    has_abroad_deposits = len(deposit_countries) > 0
-    
-    # D-172: Update section 1 labels
-    for k,title,home,abroad in (("loan",LOANS, f"Tax saving in {d['name']}: the interest is deducted from taxable profit",
-                                 "Tax on the interest abroad"),
-                                ("deposit",DEPOSITS, f"Tax on the interest earned, in {d['name']}",
-                                 "Tax saving abroad: the group counterparty deducts the same interest")):
-        # D-157: If there are no loans from abroad but there are unknown loans, mark abroad as "none known"
-        # D-22: For deposits, use "n.a." instead of "none"
-        title_suffix = ""
-        if k == "loan" and not has_abroad_loans and has_unknown_loans:
-            title_suffix = "none known"
-        elif k == "deposit" and not has_abroad_deposits:
-            title_suffix = "n.a."
-        # D-171: Check if all tax effects for this block are not known
-        # This happens when interest is not reported for deposits or loans
-        all_effects_unknown = False
-        def is_unknown(cell):
-            # effect_cell returns either a string or a dict with 'text' key
-            if isinstance(cell, dict):
-                return cell.get("text") == "not known"
-            return cell == "not known"
-        
-        if k == "deposit":
-            # For deposits, check if all home, abroad, and net effects are None/not known
-            effects = d["effects"]["deposit"]
-            if (is_unknown(effect_cell(d, "deposit", "home")) and 
-                is_unknown(effect_cell(d, "deposit", "abroad")) and
-                is_unknown(effect_cell(d, "deposit", "net"))):
-                all_effects_unknown = True
-        elif k == "loan":
-            # For loans, similar check (though this case is less common)
-            effects = d["effects"]["loan"]
-            if (is_unknown(effect_cell(d, "loan", "home")) and 
-                is_unknown(effect_cell(d, "loan", "abroad")) and
-                is_unknown(effect_cell(d, "loan", "net"))):
-                all_effects_unknown = True
-        
-        # D-170: Add base text to percentage column in heading row
-        if k == "loan":
-            firms = set(d["effects"]["loan"]["firms"])  # Ensure it's a set
-            # For loans, include both abroad and unknown loans in the base
-            if has_unknown_loans:
-                unknown_firms = set(c["name"] for c,p in unknown_loans)
-                firms = firms | unknown_firms
-        else:
-            firms = set(d["effects"]["deposit"]["firms"])  # Ensure it's a set
-        # D-171: For blocks with all unknown effects, use empty base
-        if all_effects_unknown:
-            base = ""
-        else:
-            base = base_text(firms)
-        
-        rows.extend([[title, title_suffix, base]])
-        # D-157: If there are loans whose country is not stated, add a block for them
-        # D-165: Block heading without company count
-        if k == "loan" and has_unknown_loans:
-            num_companies = len(set(c["name"] for c,p in unknown_loans))
-            label = "Loans from group counterparties, country not stated"
-            rows.append([label, "", ""])
-            # For loans with unknown country, tax reduced at home is counted in full
-            # Tax collected by the group counterparty is "not known"
-            # Sum up home_tax_reduction for all unknown loans
-            total_home_tax = sum(p.get("home_tax_reduction", 0) or 0 for c,p in unknown_loans)
-            if total_home_tax != 0 and d.get("tax_paid") and d["tax_paid"] > 0:
-                # Amount in million, negative (reduction)
-                amount_val = -total_home_tax / 1000
-                # Percentage
-                pct_val = -total_home_tax / d["tax_paid"] * 100
-                rows.append([home, span(amount_val, 1, 1, "", signed=True), span(pct_val, 1, 1, "%", signed=True)])
-            else:
-                rows.append([home, "not available", ""])
-            # D-171: No row for the lender's tax in country-not-stated block
-            # rows.append(["Tax collected by the group counterparty", "not known", ""])
-        # D-171: If all effects are unknown, add a single row for the block
-        # But skip for loans when there are unknown loans (handled by country-not-stated block)
-        if all_effects_unknown and not (k == "loan" and has_unknown_loans):
-            # Determine the reason - look at the first missing contribution
-            reason = "the interest is not reported"
-            if k == "deposit":
-                # Check the zero_contributions to find the reason
-                for record in d["zero_contributions"]["deposit"].get("home", []):
-                    if "interest" in record.get("fields", []):
-                        reason = "the interest is not reported"
-                        break
+    for k, title, home, abroad in (
+            ("loan", LOANS, f"Tax saving in {d['name']}: the interest is deducted from taxable profit",
+             "Tax on the interest abroad"),
+            ("deposit", DEPOSITS, f"Tax on the interest earned, in {d['name']}",
+             "Tax saving abroad: the group counterparty deducts the same interest")):
+        effects = d["effects"][k]
+        if not effects["firms"]:
+            rows.append([title, "none known" if k == "loan" else "n.a.", ""])
+        elif not _block_known(effects):
+            reason = "the interest is not reported" if effects["interest"] is None else "the tax rates are not known"
+            rows.append([title, "", ""])
             rows.append([f"Tax change in {d['name']} and abroad", "not known", reason])
         else:
-            # D-160: Only add COUNTERPARTIES row if there are countries to display
-            # Skip for loans when title_suffix is "none known" (no abroad loans, only unknown)
-            # D-22: For deposits, also skip COUNTERPARTIES row when there are no deposits abroad (title_suffix is "n.a.")
-            if (k == "loan" and title_suffix != "none known") or (k == "deposit" and title_suffix not in ("none", "n.a.")):
-                rows.append([COUNTERPARTIES, location_cell(d,k), ""])
-            # D-169: Update net label
-            # Skip tax effect rows for loans when title_suffix is "none known" (handled by country-not-stated block)
-            for side, label in (("home",home), ("abroad",abroad), ("net","Net change in tax collected, all countries")):
-                amount = loan_amounts[side] if k == "loan" and side in loan_amounts else effect_cell(d,k,side)
-                if not (k == "loan" and title_suffix == "none known"):
-                    rows.append([label, amount, effect_cell(d,k,side,True)])
+            rows.append([title, "", base_text(effects["firms"])])
+            rows.append([COUNTERPARTIES, location_cell(d, k), ""])
+            for side, label in (("home", home), ("abroad", abroad), ("net", "Net change in tax collected, all countries")):
+                amount = loan_amounts[side] if k == "loan" and side in loan_amounts else effect_cell(d, k, side)
+                rows.append([label, amount, effect_cell(d, k, side, True)])
+
+        unstated = d["unstated_loans"]
+        if k == "loan" and unstated["firms"]:
+            value, tax_base = unstated["home"], unstated["tax_base"]
+            base = base_text(unstated["firms"]) if value is not None else ""
+            rows.append(["Loans from group counterparties, country not stated", "", base])
+            rows.append([home, span(value, .001, signed=True), tax_percent(value, tax_base)])
     return table("", ["", d["currency"] + " million", TAX_PERCENT_LABEL], rows)
 
 # 2. Use the same disclosure populations and financial units for country and
@@ -580,8 +496,7 @@ def access_table(d):
     rows, notes, refs = [], [], []
     for _, firm, requirement, published, access in sorted(previous, key=lambda row: company_order(companies[row[1]])):
         c = companies[firm]
-        # The committee log records publisher/venue together in one free-text
-        # field. Preserve it as supplied rather than inferring a publisher.
+        # The access table receives only the public fields extracted by country.py.
         source = [ref(c,"CbCR access","publisher and location",year=2025)]
         if published == "Unrecorded":
             publisher = detail("not entered", "No publisher was recorded.",source)
@@ -589,8 +504,12 @@ def access_table(d):
         else:
             publisher_match = re.search(r"(?:^|[;|])\s*publisher\s*[:=]\s*([^;|]+)",published,re.I)
             location_match = re.search(r"(?:^|[;|])\s*(?:where|venue|location)\s*[:=]\s*([^;|]+)",published,re.I)
-            publisher = publisher_match.group(1).strip() if publisher_match else "See the combined publication entry"
-            where = location_match.group(1).strip() if location_match else published
+            publisher = publisher_match.group(1).strip() if publisher_match else "not known"
+            where = location_match.group(1).strip() if location_match else "not known"
+            if publisher == "not known":
+                publisher = detail(publisher, "The publisher field does not identify the company, its parent or its group report issuer.", source)
+            if where == "not known":
+                where = detail(where, "The access log does not specify a public location separately from private notes.", source)
         reachable = access if access != "No attempt recorded" else detail("not entered","No access attempt is recorded for this company.",
                          [ref(c,"CbCR access","access attempts",year=2025)])
         rows.append([f"{group_name(c)} ({firm})",publisher,where,reachable])
@@ -677,7 +596,7 @@ def _loan_chart_section(d):
     rows = []
     for c in d["companies"]:
         for p in c["positions"]:
-            if p.get("is_c1") and p["direction"] == "loan":
+            if p.get("is_c1") and p["direction"] == "loan" and p["balance"].get(2025) not in (0, None):
                 outcome = p.get("outcome")
                 break_even_val = p.get("break_even")
                 # Only include loans with known results
@@ -773,13 +692,17 @@ def _ladder_section(countries, overview_doc):
     deposits) of the panel's companies, placed by their statutory rate from Shared inputs."""
     rows_x = [5, 10, 15, 20, 25, 30]
     panels, takeaway_parts = [], ["Take-aways."]
+    missing_rates = []
     for d in countries:
-        companies_with_loans = [c for c in d["companies"] if any(p["direction"] == "loan" for p in c["positions"])]
+        companies_with_loans = [c for c in d["companies"] if any(
+            p["direction"] == "loan" and p["balance"].get(2025) not in (0, None) for p in c["positions"])]
         if not companies_with_loans:
             continue
         rates = [c.get("shared", {}).get("tau_I") for c in companies_with_loans]
         rates = [r for r in rates if isinstance(r, (int, float)) and not isinstance(r, bool) and r > 0]
         if not rates:
+            missing_rates.extend(ref(c, "Shared inputs", "tau_I", year=2025, cell="B15")
+                                 for c in companies_with_loans)
             continue
         tau = sum(rates) / len(rates)
         about = max(rates) - min(rates) > 1e-9
@@ -793,6 +716,8 @@ def _ladder_section(countries, overview_doc):
         statutory, lenders = {}, set()
         for c in d["companies"]:
             for p in c["positions"]:
+                if p["balance"].get(2025) in (0, None):
+                    continue
                 cp = code(p.get("country"))
                 if not cp or cp == d["country"]:
                     continue
@@ -840,7 +765,13 @@ def _ladder_section(countries, overview_doc):
         takeaway_parts.append(f"At {t_text} or more, it raises the group's tax at any stake.")
 
     if not panels:
-        return None
+        # Keep the overview's fourth section, without inventing a tax rate
+        # or passing a missing chart to the web and PDF layout code.
+        if missing_rates:
+            text = "The break-even stake is not known because the tax rate on deductible interest is not known."
+        else:
+            text = "No group loan with a positive year-end balance was recorded."
+        return section(LADDER_HEADING, [block("paragraph", text, missing_rates)])
 
     chart_dict = {"kind": "break_even_ladder", "panels": panels}
     text_parts = []
@@ -959,15 +890,12 @@ def _section1_note(d, tax_notes):
     # 4: domestic loans (D-182)
     lines.extend(keep("Loans from group counterparties in "))
     # 5: the base of the percentages, only for blocks whose tax change is computed (D-170, D-171)
-    tax = {c["name"]: c.get("tax_paid") for c in d["companies"]}
     parts = []
-    for direction in ("loan", "deposit"):
-        e = d["effects"][direction]
+    for e in (d["effects"]["loan"], d["unstated_loans"], d["effects"]["deposit"]):
         firms = sorted(e["firms"])
         if not firms or not _block_known(e):
             continue
-        known = [tax[f] for f in firms if tax.get(f) is not None]
-        amount = f"{currency} {sum(known) / 1000:,.0f} million" if len(known) == len(firms) else "not known"
+        amount = f"{currency} {e['tax_base'] / 1000:,.0f} million" if e["tax_base"] is not None else "not known"
         who = firms[0] if len(firms) == 1 else ("the three companies" if len(firms) == 3 else f"the {len(firms)} companies")
         part = f"{who} {amount}"
         if part not in parts:
@@ -977,7 +905,7 @@ def _section1_note(d, tax_notes):
                      "subsidiaries taxed with them: " + "; ".join(parts) + ".")
     if d.get("tax_excluded"):
         lines.append("The corporate income tax paid is not known for " + ", ".join(d["tax_excluded"]) +
-                     "; its positions are in the amounts, not in the percentages.")
+                     ". Percentages for blocks including these companies are n.a.")
     # 6, 7: per position abroad booked at home
     for c, p, _ in d["all_positions"]:
         cp = code(p.get("country"))
@@ -1015,6 +943,14 @@ def _section1_note(d, tax_notes):
             what = ", ".join(f"{nouns.get(fl, fl)} " + ("not stated" if fl == "country" else _gap_word(st.get(fl)))
                              for fl in record["fields"])
             gaps.append(f"{c['name']}, {_publication_id(c, p)}: {what}")
+    # D-185 retains a record of unreported interest even for a repaid
+    # position. It is not part of the current balance, tax or coverage.
+    for c in d["companies"]:
+        for p in c["positions"]:
+            if (p["balance"].get(2025) == 0 and p.get("interest") is None
+                    and code(p.get("country")) not in (home, "", None) and _booking(p, home) == home):
+                status = "not found" if p.get("interest_basis") == "not found" else "not entered"
+                gaps.append(f"{c['name']}, {_publication_id(c, p)}: interest {status}")
     gaps = list(dict.fromkeys(gaps))
     if gaps:
         lines.append("Not in the totals: " + "; ".join(gaps) + ".")
@@ -1055,7 +991,7 @@ def country_page(d):
     # D-185: no take-aways sentence without a result to report
     takeaway_text = takeaway_sentence or take
     takeaway = block("paragraph", "Take-aways. " + takeaway_text, share_refs) if takeaway_text else None
-    if share_refs:
+    if share_refs and takeaway is not None:
         takeaway.update(output="Break-even shares by year-end loan balance",
                         reason="The distribution uses companies with complete year-end group loan balances. Missing balances: "
                         +", ".join(excluded_shares)+".")
@@ -1102,10 +1038,13 @@ def country_page(d):
         amount = scaled(d["effects"]["loan"][side], factor)
         # D-160: "none known" without group loans from abroad (as in section 1); "not known" where an input is missing
         no_loans = not d["effects"]["loan"]["firms"]
-        if amount is None:
+        if no_loans or amount is None:
             value = "none known" if no_loans else "not known"
         else:
             value = f"{d['currency']} {format_amount(amount, 1, .001, True)}m"
+        if side == "abroad" and any(not p.get("is_c1") and code(p.get("country")) not in (d["country"], "", None)
+                                    and _booking(p, d["country"]) == d["country"] for _, p, _ in entries(d, "loan")):
+            subtitle = "Interest on the tested loans only"
         metric = dict(label=label, value=value, detail=subtitle)
         cell = loan_amounts[side]
         if isinstance(cell, dict) and not no_loans:

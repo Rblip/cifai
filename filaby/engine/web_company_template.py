@@ -935,7 +935,7 @@ def company_web_document(c, document):
                     causes+=add_missing([(f,year,"C1") for f in fields])
                 reason="The workbook has no verified funding breakdown for this group lender"
                 v=e.unavailable(reason,causes, (lender_basis_text(p.get("lender_tax_basis")) or "the lender's tax is not known") + ". The lender's funding is not known.")
-                sr=refs([e.record(f,year,"C1") for f in fields]) if p.get("is_c1") else ""
+                sr=refs([e.record(f,year,"C1") for f in fields]) if p.get("is_c1") and not p.get("account_conflict") else ""
                 if not sr:
                     sr=e.unavailable(reason,causes)
             label = ("Group counterparty's funding and tax (for the break-even stake test)" if len(loans)==1 and not deposits
