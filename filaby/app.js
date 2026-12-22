@@ -367,7 +367,7 @@ function reportValue(value) {
   const part = richText(value);
   if (isPublication()) return part;
   if (value && typeof value === "object" && value.flag) part.prepend(flagMark());
-  if (value && typeof value === "object" && (value.reason || value.causes?.length)) part.append(" ",explanation(value));
+  if (value && typeof value === "object" && (value.reason || value.causes?.length)) part.append(" ",explanation(value,value.context));
   return part;
 }
 function wrapTable(table, name, publication = false) {
@@ -431,7 +431,7 @@ function wrapTable(table, name, publication = false) {
   const download = button("Download table (CSV)",() => {
     // The report stores a flat header for each data column and preserves empty
     // cells under spanned headings, so the CSV has a consistent row width.
-    downloadCsv(csvFilename(title),[table.headers || [],...collection(table.rows)]);
+    downloadCsv(csvFilename(title),table.csvRows || [table.headers || [],...collection(table.rows)]);
   });
   download.setAttribute("aria-label","Download " + title + " (CSV)");
   const result = document.createDocumentFragment();
@@ -450,6 +450,122 @@ function paragraph(value,note = false) {
   if (value?.role === "glossary") part.classList.add("glossary");
   return part;
 }
+// Keep the workbook order and the engine's units. These labels shorten the
+// worksheet questions so the answer and its comparison fit on the same line.
+const assessmentLabels = {
+  A1:"Value of expected growth per share", A2:"Payout year",
+  A3:"Net flow from the group in the payout year", A4:"Group loans owed in years of EBITDA",
+  A5:"Interest rate on the loan or deposit used for the payout",
+  A6:"Shareholders’ gain per unit paid out when cash is available",
+  A7:"Shareholders’ gain per unit paid out when financing is constrained",
+  B1:"Break-even group stake", B2:"Group’s actual stake in the company",
+  B3:"Does the loan lower the group’s tax?",
+  B4:"Tax collected abroad on interest on the largest group loan",
+  B5:"Company net debt in years of EBITDA", B6:"Group net debt in years of EBITDA",
+  B7:"Break-even stake when financing is constrained",
+  B8:"Parent’s gain per unit received when financing is constrained",
+  B9:"Loan rate minus the lender’s borrowing rate",
+  C1:"Investment year", C2:"Required after-tax return if outside financing is free",
+  C3:"Required after-tax return when financing is constrained",
+  D1:"Home tax saving on interest paid to the group", D2:"Tax saving as a share of tax paid",
+  D3:"Amount the group owes the company in years of EBITDA",
+  D4:"Annual after-tax effect of a one percentage point rate change on average balances",
+  D5:"That effect as a share of net income"
+};
+
+// Explain what the method needs without inferring an error from a blank answer.
+// Where the report identifies a specific missing input, show that evidence too.
+function assessmentReason(doc, code, rows) {
+  const hints = {
+    A1:"Check earnings per share, the share price, the cost of equity and the growth warnings on Parameters.",
+    A2:"A payout year must be marked P or M in the label row on Parameters.",
+    A3:"The net flow needs the group balances at both the start and end of the payout year.",
+    A4:"Check the closing group loan balances and EBITDA on Parameters.",
+    A5:"Check the interest and average balance on the loan or deposit used for the payout.",
+    A6:"Check the payout year and the tax rate on deductible interest on Parameters.",
+    A7:"This needs the payout year, the financing rate, the tax rate and a valid growth estimate.",
+    B1:"The break-even stake needs the borrower’s tax saving and the lender’s tax on the same interest.",
+    B2:"Check the stake row on Values. Enter the parent’s ownership share as a percentage from 0 to 100.",
+    B3:"Compare B2 with B1. The test needs both stakes and a clear outcome across the possible values.",
+    B4:"The tested loan must have a foreign lender. Check the lender’s country, interest and tax rate.",
+    B5:"Check the closing loan and deposit balances, outside borrowings, cash and EBITDA.",
+    B6:"Check the group’s own net debt to EBITDA ratio in the grp_nd_ebitda row on Values.",
+    B7:"The test needs the loan rate, lender tax and a valid growth estimate. There is no finite threshold if the gain per unit is zero or negative.",
+    B8:"This needs a payout year, the parent’s stake, the lender’s tax and a valid growth estimate.",
+    B9:"Check the rate on the tested loan and the lender’s or group’s borrowing rate (rB) on Parameters.",
+    C1:"An investment year must be marked I or M in the label row on Parameters.",
+    C2:"Check the investment year, the tax rate and the unlevered cost of capital (rU) on Parameters.",
+    C3:"Check the inputs to C2, the loan rate and the growth estimate on Parameters.",
+    D1:"Check the interest paid on all group loans and the tax rate on deductible interest.",
+    D2:"Divide D1 by the amount on Tax paid. Both amounts are needed and tax paid must be nonzero.",
+    D3:"Check every closing deposit balance and EBITDA on Parameters.",
+    D4:"The average needs year-end balances for both 2024 and 2025. Check every loan and deposit and the tax rate.",
+    D5:"This needs D4 and nonzero net income for 2025."
+  };
+  if (code === "A1") {
+    const warnings = collection(state.report.checks.review)
+      .filter(r => r.company === doc.name && /^validity:/i.test(r.finding))
+      .map(r => r.finding.replace(/^validity:\s*/i,"").replace(/^./,c => c.toUpperCase()));
+    if (warnings.length) return "The method withholds the growth estimate. " + warnings.join(" ");
+  }
+  if (code === "B3" && Array.isArray(rows.find(r => r.code === "B1")?.calculator) &&
+      present(rows.find(r => r.code === "B2")?.calculator)) {
+    return "B1 is a range. The calculator cannot give the same yes or no answer for every possible break-even stake.";
+  }
+  if (["B5","D3","D4","D5"].includes(code)) {
+    const years = ["D4","D5"].includes(code) ? [2024,2025] : [2025];
+    const missing = collection(doc.evidence).filter(r => r.sheet === "Values" && years.includes(r.year) &&
+      /amount owed at year-end/i.test(r.field) && r.value === "NOT_FOUND" && !/^amount 0:/i.test(r.note || ""));
+    if (missing.length) return hints[code] + " Balances marked NOT_FOUND include " +
+      missing.map(r => r.item + " in " + r.year + " (Values!L" + r.row + ")").join(", ") + ".";
+  }
+  const input = {B1:/^L1 · Break-even group stake$/, D1:/^Corporate income tax saved by deducting that interest · Per share$/}[code];
+  const trace = input && collection(state.report.missing?.rows).find(r => r.document_id === doc.id && input.test(r.output));
+  return trace?.reason || hints[code] || "Check the inputs for this row on Our results.";
+}
+
+function assessmentValue(value, row, gap = false) {
+  if (!present(value)) return gap ? "—" : "Not entered";
+  if (Array.isArray(value)) return value.map(v => assessmentValue(v,row)).join(" to ");
+  if (typeof value !== "number") return String(value);
+  if (!gap && row.unit === "year") return String(value);
+  if (!gap && row.code === "B3" && (value === 1 || value === 0)) return value ? "Yes (1)" : "No (0)";
+  const rate = row.unit === "fraction" || row.unit === "share";
+  const amount = rate ? 100 * value : value;
+  const unit = rate ? (gap || row.code === "B9" ? " pp" : "%") : "";
+  const number = amount !== 0 && Math.abs(amount) < 0.0001
+    ? amount.toExponential(2) : amount.toLocaleString("en-GB",{maximumFractionDigits:4});
+  return number + unit;
+}
+
+function appendAssessmentResults(block, doc) {
+  const rows = collection(state.report?.checks?.team).filter(r => r.company === doc.name);
+  if (!rows.length) return;
+  const data = [];
+  const csv = [["Code","Result","Unit","Your value","Calculator","Calculator low","Calculator high","Difference","Status"]];
+  for (const r of rows) {
+    const applicable = r.status !== "not applicable";
+    const value = applicable ? r.calculator : null;
+    const range = Array.isArray(value);
+    // The engine compares unrounded entries and treats floating-point noise as a match.
+    const gap = !applicable || range ? null : r.status === "matches" ? 0 : r.difference;
+    const label = assessmentLabels[r.code] || r.label;
+    const money = r.unit === "thousands" ? doc.currency + " thousands" :
+      r.unit === "currency per share" ? doc.currency : "";
+    const calculator = !applicable ? "Not applicable" : present(value) ? assessmentValue(value,r) :
+      {text:"Not known",reason:assessmentReason(doc,r.code,rows),context:r.code};
+    const team = r.status === "team entry is text; review" ? String(r.team) + " (text)" : assessmentValue(r.team,r);
+    data.push([r.code, money ? label + " (" + money + ")" : label, team, calculator, assessmentValue(gap,r,true)]);
+    csv.push([r.code,label,money || r.unit,r.team,range ? null : value,
+      range ? value[0] : null,range ? value[1] : null,gap,r.status]);
+  }
+  const comparison = element("div","assessment-comparison",
+    element("h3","","Our results (A1–D5)"),
+    element("p","note","Your value comes from column F. Difference is your value minus the calculator’s result. Rates are compared in percentage points (pp)."),
+    wrapTable({headers:["Code","Result","Your value","Calculator","Difference"],rows:data,csvRows:csv},"Our results",true));
+  block.append(comparison);
+}
+
 function sectionBody(s) {
   const block = element("section", s.new_page ? "results-section page-start" : "results-section",element("h2","",s.heading || "Results"));
   if (Array.isArray(s.blocks)) {
@@ -632,7 +748,11 @@ function reportPage(doc) {
   }
   for (const s of sections) {
     const adjusted = lead && s.blocks?.includes(lead) ? {...s,blocks:s.blocks.filter(b => b !== lead)} : s;
-    add(sectionBody(adjusted),s.heading || "Results");
+    const block = sectionBody(adjusted);
+    if (!publication && doc.kind === "company" && /^1\s+Assessment results$/i.test(s.heading)) {
+      appendAssessmentResults(block,doc);
+    }
+    add(block,s.heading || "Results");
   }
   if (!isPublication()) for (const s of collection(doc.supplements)) add(sectionBody(s),s.heading || "Workbook detail");
   const related = element("nav","related");
